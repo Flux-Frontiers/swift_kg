@@ -215,7 +215,7 @@ Merge into the existing `mcpServers` object.
 
 - Install the pre-commit snapshot hook: `$RUNNER swiftkg install-hooks --repo "$REPO_ROOT"` (skip per-commit with `TSCODEKG_SKIP_SNAPSHOT=1`).
 - Add `.swiftkg/` to the repo's `.gitignore` if not already there.
-- Copy the `swiftkg` skill (this repo's `skills/swiftkg/`) to `~/.claude/skills/swiftkg/` so all sessions get expert SwiftKG knowledge.
+- Copy the `swiftkg` skill (`skills/swiftkg/` in the swift_kg repo, https://github.com/Flux-Frontiers/swift_kg) to `~/.claude/skills/swiftkg/` so all sessions get expert SwiftKG knowledge.
 
 ---
 

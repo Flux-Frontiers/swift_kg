@@ -71,8 +71,8 @@ swiftkg analyze /path/to/repo -o analysis.md -j results.json --quiet
 ```
 
 `main()` in `swift_kg/swiftkg_thorough_analysis.py` backs the CLI, the module's
-`__main__` guard and any programmatic caller, so `python
-src/swift_kg/swiftkg_thorough_analysis.py` runs the same analysis over the
+`__main__` guard and any programmatic caller, so `python -m
+swift_kg.swiftkg_thorough_analysis` runs the same analysis over the
 current directory. Prefer reading `-j` output over parsing the Markdown: it
 carries every phase's results plus the headline `quality` block (`score`,
 `grade`, `label`).
