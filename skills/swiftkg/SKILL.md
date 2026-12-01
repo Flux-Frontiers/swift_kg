@@ -123,7 +123,7 @@ Excluding `tests/` keeps fan-in metrics, orphan detection, and doc-comment cover
 
 ```bash
 swiftkg install-hooks --repo .        # install the pre-commit snapshot hook (--force to overwrite)
-TSCODEKG_SKIP_SNAPSHOT=1 git commit    # skip the hook for one commit
+SWIFTKG_SKIP_SNAPSHOT=1 git commit     # force the snapshot off for one commit
 ```
 
 Snapshots live in `.swiftkg/snapshots/` and power the `snapshot_*` MCP tools.
@@ -320,7 +320,7 @@ If you want snapshot history in git, un-ignore `.swiftkg/snapshots/` — the pre
 | `WARNING: SQLite database not found` | Run `swiftkg build --repo .` first |
 | MCP server not appearing | Use absolute paths in `.mcp.json`; restart Claude Code |
 | Empty query results | Rebuild the index: `swiftkg build --repo . --index-only` |
-| Pre-commit hook slow / unwanted for one commit | `TSCODEKG_SKIP_SNAPSHOT=1 git commit ...` |
+| Pre-commit snapshot slow / unwanted for one commit | `SWIFTKG_SKIP_SNAPSHOT=1 git commit ...` |
 | Wrong files indexed | Set `[tool.swiftkg] include` / `exclude` in `pyproject.toml`, then `swiftkg build` (not `update`) |
 
 ## Full Reference
