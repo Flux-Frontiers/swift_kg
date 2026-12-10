@@ -1,33 +1,32 @@
-# Release Notes -- v0.5.1
+# Release Notes -- v0.6.0
 
-> Released: 2026-11-02
+> Released: 2026-12-10
 
-SwiftKG 0.5.1 follows the symbol-resolution fix in kgmodule-utils 0.29.1.
-The shared store no longer links a stub to every definition that shares its
-bare name, so SwiftKG's own pass for deleting those links had nothing left
-to delete and is gone. The release also refreshes the lock past the
-advisories open across the fleet.
+SwiftKG 0.6.0 lets a caller hand `SwiftKG` the embedder it already holds.
+kg-rag serves many KGs from one process; with this release it can pass its one
+embedder to SwiftKG instead of letting each store load its own copy of the
+model.
 
 ## What changed
 
-**One less post-build pass.** `prune_ambiguous_resolutions()` deleted the
-`name_fallback_ambiguous` edges the store used to write, one per candidate,
-when a bare name matched several definitions. Since kgmodule-utils 0.29.1
-the store leaves such a name unresolved and writes no edge at all, so the
-prune always deleted nothing. The stdlib-member and extension-self prunes
-still run.
+**`SwiftKG` takes `embedder=`.** The new keyword-only argument accepts any
+`kg_utils.embedder.Embedder`. When it is given, queries and builds use it and
+no model loads. When it is left out, nothing changes: the default model loads
+on first use, as before.
 
-**kgmodule-utils 0.29.1 is the floor.** Against an older SDK the ambiguous
-edges would come back with nothing to remove them, so the floor follows the
-fix.
+**A logo.** An Art Techno mark, the closure `{ }` drawn as gold traces around
+a die, with a banner at the top of the README in a dark version and a paper
+version for GitHub's light mode.
 
-**The lock is refreshed.** certifi, filelock, setuptools and virtualenv move
-to patched releases.
+**Dependencies.** Requires kgmodule-utils 0.35.0, whose `KGModule` takes the
+embedder. The lock returns to sentence-transformers 5.7.0, since
+kgmodule-utils 0.35.0 caps it below 6, and moves filelock to 4.4.2. A new test
+fails if the lock would install two versions of one package on any platform.
 
 ## Upgrading
 
-`pip install -U swift-kg`. Rebuild an existing graph to drop any ambiguous
-edges an older build wrote. No command or tool changes.
+Nothing to do. Existing calls, the CLI and the MCP server work unchanged, and
+no rebuild is needed.
 
 ---
 
