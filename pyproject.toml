@@ -87,7 +87,9 @@ dependencies = [
     # stats() is the fleet stats shape, and LanceDB is gone.
     # 0.29.1: resolve_symbols() leaves ambiguous names unresolved, which
     # replaced this repo's prune_ambiguous_resolutions().
-    "kgmodule-utils[semantic,sqlite-vec,mcp]>=0.29.1",
+    # 0.35.0: KGModule takes embedder=, which SwiftKG passes on; its
+    # [semantic] extra caps sentence-transformers below 6.
+    "kgmodule-utils[semantic,sqlite-vec,mcp]>=0.35.0",
     "click>=8.1.0,<9",
     "networkx>=3.0",
 ]

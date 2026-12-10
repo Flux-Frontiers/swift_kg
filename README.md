@@ -175,6 +175,17 @@ with SwiftKG(repo_root="/path/to/swift-repo") as kg:
     kg.extensions_of(type_id)       # extensions, wherever they are declared
 ```
 
+To serve several KGs from one loaded model, pass `embedder=`:
+
+```python
+from kg_utils.embedder import get_embedder
+from swift_kg import SwiftKG
+
+kg = SwiftKG(repo_root="/path/to/swift-repo", embedder=get_embedder())
+```
+
+Without `embedder=`, `SwiftKG` loads the default model on first use.
+
 ## Configuration
 
 When the target repository has a `pyproject.toml`, SwiftKG reads

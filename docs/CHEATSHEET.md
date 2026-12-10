@@ -112,6 +112,10 @@ with SwiftKG(repo_root="REPO") as kg:
     kg.callers(node_id, rel="CALLS")
 ```
 
+`SwiftKG(repo_root="REPO", embedder=get_embedder())` uses an embedder that is
+already loaded (`from kg_utils.embedder import get_embedder`), so several KGs
+share one model.
+
 ## Config
 
 ```toml

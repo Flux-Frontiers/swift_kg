@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 try:
+    from kg_utils.embedder import Embedder
     from kg_utils.extractor import KGExtractor
     from kg_utils.pipeline import KGModule
     from kg_utils.semantic import DEFAULT_MODEL
@@ -89,6 +90,8 @@ class SwiftKG(KGModule):
         ``[tool.swiftkg].include``.  Empty means index everything.
     :param exclude: Directory names to skip at every depth, unioned with
         ``[tool.swiftkg].exclude``.
+    :param embedder: An embedder to use in place of loading ``model``; a
+        caller that serves many KGs passes the one it already holds.
     """
 
     _default_dir = ".swiftkg"
@@ -106,6 +109,7 @@ class SwiftKG(KGModule):
         table: str = "swiftkg_nodes",
         include: set[str] | None = None,
         exclude: set[str] | None = None,
+        embedder: Embedder | None = None,
     ) -> None:
         super().__init__(
             repo_root,
@@ -113,6 +117,7 @@ class SwiftKG(KGModule):
             model=model,
             table=table,
             vector_backend="sqlite-vec",
+            embedder=embedder,
         )
         if vectors_path is not None:
             self.vectors_path = Path(vectors_path)
