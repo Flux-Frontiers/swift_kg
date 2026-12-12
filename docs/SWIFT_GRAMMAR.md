@@ -65,6 +65,22 @@ as a call expression**. Treating it as a call wires every stored collection
 into the call graph as a callee, so a `call_suffix` beginning with `[` is
 skipped.
 
+Three more shapes hide the callee:
+
+- **An operator binds to the callee, not to the call.** `!ready()` is a call
+  whose head is the `prefix_expression` `!ready`, `2 * size()` is a call whose
+  head is the `multiplicative_expression` `2 * size`, and in
+  `a.x(1) * b.y(2)` the receiver of `y` is `a.x(1) * b`. `_without_operators`
+  takes the operand. Parentheses in the source give a `tuple_expression`, so
+  `(a + b).go()` is not affected. `.make()` is also a `prefix_expression`,
+  with `.` as its operator.
+- **The block of `if let a = try? await b() { ... }` parses as a trailing
+  closure of `b()`.** Its names are in scope in that block, and `_CallScanner`
+  treats it as the block.
+- **A `subscript` body and an observer block are unnamed children.** A
+  `subscript`'s `computed_property` and a property's `willset_didset_block`
+  have no field name, so a lookup by field finds neither.
+
 ## Other constructs handled
 
 | Construct | Node type | Notes |
@@ -160,11 +176,13 @@ the first. Extension IDs therefore carry the conformance list
 
 ## What is deliberately not modelled
 
-**Type inference.** `let x = makeThing()` does not tell the graph what `x` is.
-Resolving that needs SourceKit-LSP, a Swift toolchain and a project that
-compiles. The tradeoff is stated in the CHANGELOG: deterministic extraction
-that works on any checkout beats resolution that works only where the target
-builds.
+**Type inference.** The extractor reads types that are written: an annotation,
+`= Scanner()`, `@Environment(Scanner.self)`, or the declared return type of a
+first-party function. It does not know the element type of a collection, the
+type of `$0`, or the type of `a ?? b`. Resolving those needs SourceKit-LSP, a
+Swift toolchain and a project that compiles. The tradeoff is stated in the
+CHANGELOG: deterministic extraction that works on any checkout beats
+resolution that works only where the target builds.
 
 **Generic specialisation.** `Storage<Data>` and `Storage<String>` are the same
 node. The graph is about declarations, not instantiations.
@@ -172,5 +190,7 @@ node. The graph is about declarations, not instantiations.
 **Overloads.** Two `func send` at the same scope share a node ID. Swift
 overloads on argument labels and types, and encoding those into an ID would
 make it unstable against signature changes that do not change identity.
-The symbol table treats such a name as ambiguous and declines to resolve
-calls to it, which is why an unresolved call becomes an honest `sym:` stub.
+A call to an overloaded name resolves when all the overloads share one node.
+When they are separate nodes, such as the same name on two types or in two
+files, the symbol table treats the name as ambiguous and declines to resolve
+it, which is why an unresolved call becomes an honest `sym:` stub.

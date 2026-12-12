@@ -41,7 +41,7 @@ import subprocess
 import time
 from collections import defaultdict
 from collections.abc import Callable
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 from kg_utils.stats import flat_stats
@@ -84,6 +84,84 @@ _RUNTIME_MEMBER_NAMES: frozenset[str] = frozenset(
         "applicationDidFinishLaunching",
     }
 )
+
+_SCENE_MEMBERS: frozenset[str] = frozenset(
+    {
+        "scene",
+        "sceneDidBecomeActive",
+        "sceneDidDisconnect",
+        "sceneDidEnterBackground",
+        "sceneWillEnterForeground",
+        "sceneWillResignActive",
+    }
+)
+
+#: What each external protocol requires of a conforming type, by base name.
+#: A framework calls these through the protocol, so the witness has no caller
+#: in the repository.  Keyed by protocol so that the conformance has to be
+#: written down: a ``makeBody`` on a type that is not a style is still dead
+#: code.  A floor, not a database, like the extractor's protocol list.
+_EXTERNAL_PROTOCOL_MEMBERS: dict[str, frozenset[str]] = {
+    # SwiftUI
+    "ButtonStyle": frozenset({"makeBody"}),
+    "PrimitiveButtonStyle": frozenset({"makeBody"}),
+    "LabelStyle": frozenset({"makeBody"}),
+    "ToggleStyle": frozenset({"makeBody"}),
+    "ProgressViewStyle": frozenset({"makeBody"}),
+    "Layout": frozenset({"sizeThatFits", "placeSubviews", "makeCache", "updateCache"}),
+    "PreferenceKey": frozenset({"reduce"}),
+    "Shape": frozenset({"path"}),
+    "UIViewRepresentable": frozenset(
+        {"makeUIView", "updateUIView", "dismantleUIView", "makeCoordinator", "sizeThatFits"}
+    ),
+    "NSViewRepresentable": frozenset(
+        {"makeNSView", "updateNSView", "dismantleNSView", "makeCoordinator", "sizeThatFits"}
+    ),
+    "UIViewControllerRepresentable": frozenset(
+        {"makeUIViewController", "updateUIViewController", "makeCoordinator"}
+    ),
+    "NSViewControllerRepresentable": frozenset(
+        {"makeNSViewController", "updateNSViewController", "makeCoordinator"}
+    ),
+    # App and scene lifecycle
+    "UIApplicationDelegate": frozenset(
+        {
+            "application",
+            "applicationDidBecomeActive",
+            "applicationDidEnterBackground",
+            "applicationWillEnterForeground",
+            "applicationWillResignActive",
+            "applicationWillTerminate",
+        }
+    ),
+    "NSApplicationDelegate": frozenset(
+        {
+            "application",
+            "applicationDidBecomeActive",
+            "applicationDidFinishLaunching",
+            "applicationShouldHandleReopen",
+            "applicationShouldTerminate",
+            "applicationShouldTerminateAfterLastWindowClosed",
+            "applicationWillFinishLaunching",
+            "applicationWillTerminate",
+        }
+    ),
+    "UISceneDelegate": _SCENE_MEMBERS,
+    "UIWindowSceneDelegate": _SCENE_MEMBERS,
+    # Delegates and data sources
+    "AVSpeechSynthesizerDelegate": frozenset({"speechSynthesizer"}),
+    "CLLocationManagerDelegate": frozenset(
+        {"locationManager", "locationManagerDidChangeAuthorization"}
+    ),
+    "MTKViewDelegate": frozenset({"draw", "mtkView"}),
+    "PHPhotoLibraryChangeObserver": frozenset({"photoLibraryDidChange"}),
+    "UITableViewDataSource": frozenset({"numberOfSections", "tableView"}),
+    "UITableViewDelegate": frozenset({"tableView"}),
+    "WKNavigationDelegate": frozenset({"webView", "webViewWebContentProcessDidTerminate"}),
+    "WKScriptMessageHandler": frozenset({"userContentController"}),
+    "WKUIDelegate": frozenset({"webView", "webViewDidClose"}),
+    "WKURLSchemeHandler": frozenset({"webView"}),
+}
 
 #: Order in which node kinds appear in the doc-coverage table.
 _COVERAGE_KIND_ORDER: tuple[str, ...] = (
@@ -313,7 +391,7 @@ class SwiftKGAnalyzer:
 
         Phase order:
         1.  Baseline metrics
-        2.  CodeRank (global PageRank over CALLS + IMPORTS + INHERITS)
+        2.  CodeRank (global PageRank over CALLS + IMPORTS + INHERITS + RESOLVES_TO)
         3.  Fan-in analysis (most-called functions/methods)
         4.  Fan-out analysis (orchestrators)
         5.  Orphan detection (zero-callers excluding framework entry points)
@@ -396,7 +474,7 @@ class SwiftKGAnalyzer:
 
             graph = build_code_graph(
                 str(self.kg.db_path),
-                include_relations=("CALLS", "IMPORTS", "INHERITS"),
+                include_relations=("CALLS", "IMPORTS", "INHERITS", "RESOLVES_TO"),
                 exclude_test_paths=True,
             )
             self.coderank_scores = compute_coderank(graph)
@@ -571,7 +649,10 @@ class SwiftKGAnalyzer:
         - UIKit and AppKit lifecycle methods (``viewDidLoad``, …)
         - XCTest and swift-testing methods (``test*``, ``setUp``, ``tearDown``)
         - ``@objc`` selector targets and IBAction handlers
-        - protocol witnesses (``description``, ``encode(to:)``, ``hash(into:)``)
+        - protocol witnesses (``description``, ``encode(to:)``, ``hash(into:)``;
+          every other conformance is read by :meth:`_protocol_witnesses`)
+        - operators, whose uses are expressions and never calls by name
+        - an ``override``, which is called through the superclass
         - a ``public`` or ``open`` declaration, whose callers are by
           definition outside the module being indexed
 
@@ -587,6 +668,8 @@ class SwiftKGAnalyzer:
 
         # A public API's callers live outside this repository by design.
         if visibility in ("public", "open"):
+            return True
+        if metadata.get("override") or not name.isidentifier():
             return True
         if kind in ("class", "struct", "enum", "protocol", "actor", "extension"):
             return True
@@ -606,6 +689,49 @@ class SwiftKGAnalyzer:
 
         return False
 
+    def _protocol_witnesses(self) -> set[str]:
+        """Return the IDs of methods that satisfy a protocol their type conforms to.
+
+        A witness is called through the protocol, so its own caller count says
+        nothing.  A first-party requirement nobody calls is still reported
+        itself.  Conformance is collected over the type, its extensions, its
+        superclasses and the protocols those refine, because Swift lets any of
+        them carry it.
+        """
+        con = self.kg.store.con
+        bases: dict[str, list[str]] = defaultdict(list)
+        extensions: dict[str, list[str]] = defaultdict(list)
+        for src, rel, dst in con.execute(
+            "SELECT src, rel, dst FROM edges WHERE rel IN ('CONFORMS', 'INHERITS', 'EXTENDS')"
+        ):
+            bases[src].append(dst)
+            if rel == "EXTENDS":
+                extensions[dst].append(src)
+
+        methods: dict[str, list[tuple[str, str]]] = defaultdict(list)
+        for owner, method, name in con.execute(
+            "SELECT e.src, e.dst, n.name FROM edges e JOIN nodes n ON n.id = e.dst"
+            " WHERE e.rel = 'CONTAINS' AND n.kind = 'method'"
+        ):
+            methods[owner].append((method, name))
+
+        witnesses: set[str] = set()
+        for owner, members in methods.items():
+            required: set[str] = set()
+            seen = {owner, *extensions.get(owner, ())}
+            queue = list(seen)
+            while queue:
+                for dst in bases.get(queue.pop(), ()):
+                    if dst != owner:  # a requirement is not its own witness
+                        required |= _EXTERNAL_PROTOCOL_MEMBERS.get(dst.removeprefix("sym:"), set())
+                    if dst != owner and dst.startswith("proto:"):
+                        required |= {name for _, name in methods.get(dst, ())}
+                    reached = {dst, *extensions.get(dst, ())} - seen
+                    seen |= reached
+                    queue.extend(reached)
+            witnesses |= {method for method, name in members if name in required}
+        return witnesses
+
     def _analyze_orphans(self) -> None:
         """Phase 5: Detect orphaned declarations (zero callers, not entry points)."""
         try:
@@ -613,13 +739,15 @@ class SwiftKGAnalyzer:
             rows = con.execute(
                 """
                 SELECT id, name, kind, module_path, docstring, lineno, end_lineno,
-                       json_extract(metadata, '$.visibility') AS visibility
+                       json_extract(metadata, '$.visibility') AS visibility,
+                       json_extract(metadata, '$.override') AS override
                 FROM nodes
                 WHERE kind IN ('function', 'method')
                   AND id NOT LIKE 'sym:%'
                 ORDER BY module_path, name
                 """
             ).fetchall()
+            witnesses = self._protocol_witnesses()
 
             for (
                 node_id,
@@ -630,10 +758,11 @@ class SwiftKGAnalyzer:
                 lineno,
                 end_lineno,
                 visibility,
+                override,
             ) in rows:
                 try:
                     callers = self.kg.callers(node_id, rel="CALLS")
-                    if callers:
+                    if callers or node_id in witnesses:
                         continue
                     node = {
                         "id": node_id,
@@ -644,7 +773,10 @@ class SwiftKGAnalyzer:
                         # _is_swift_entry_point always reads its "internal"
                         # default, and a library's whole public API is filed as
                         # possible dead code.
-                        "metadata": {"visibility": visibility or "internal"},
+                        "metadata": {
+                            "visibility": visibility or "internal",
+                            "override": bool(override),
+                        },
                     }
                     if self._is_swift_entry_point(node):
                         continue
@@ -851,8 +983,18 @@ class SwiftKGAnalyzer:
         ``public`` declaration from the word "public" in a comment, cannot see
         an access level written on the enclosing extension, and cannot
         distinguish ``public`` from ``open``.
+
+        Test code is left out on both sides, by the rule CodeRank uses: a
+        declaration in a test is not API, and a caller in a test is not a
+        consumer of it.
         """
         try:
+            from swift_kg.coderank import is_test_path  # noqa: PLC0415
+
+            def _production_callers(node_id: str) -> int:
+                callers = self.kg.callers(node_id, rel="CALLS")
+                return sum(not is_test_path(c.get("module_path") or "") for c in callers)
+
             already_ids: set[str] = set()
             con = self.kg.store.con
 
@@ -867,10 +1009,10 @@ class SwiftKGAnalyzer:
             ).fetchall()
 
             for node_id, nm, kind, module_path, docstring, _visibility in rows:
-                if node_id in already_ids:
+                if node_id in already_ids or is_test_path(module_path or ""):
                     continue
                 try:
-                    fan_in = len(self.kg.callers(node_id, rel="CALLS"))
+                    fan_in = _production_callers(node_id)
                 except (AttributeError, ValueError, RuntimeError):
                     fan_in = 0
                 self.public_apis.append(
@@ -892,8 +1034,11 @@ class SwiftKGAnalyzer:
             for func in sorted(
                 self.function_metrics.values(), key=lambda m: m.fan_in, reverse=True
             ):
-                if func.fan_in >= 1 and func.node_id not in already_ids:
-                    self.public_apis.append(func)
+                if func.node_id in already_ids or is_test_path(func.module):
+                    continue
+                fan_in = _production_callers(func.node_id)
+                if fan_in >= 1:
+                    self.public_apis.append(replace(func, fan_in=fan_in))
                     already_ids.add(func.node_id)
 
             self.public_apis.sort(key=lambda m: m.fan_in, reverse=True)
@@ -1652,7 +1797,7 @@ Cohesion = incoming-callers / (incoming + outgoing + 1). Higher = more internall
         report += "---\n\n## CodeRank — Global Structural Importance\n\n"
         if self.coderank_top_nodes:
             report += (
-                "Weighted PageRank over CALLS + IMPORTS + INHERITS edges (test paths excluded). "
+                "Weighted PageRank over CALLS + IMPORTS + INHERITS + RESOLVES_TO edges (test paths excluded). "
                 "Scores normalized to sum to 1.0.\n\n"
             )
             report += "| Rank | Score | Kind | Name | Module |\n|---|---|---|---|---|\n"

@@ -7,6 +7,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`analyze` no longer lists live Swift code as orphaned.** Two kinds of fix:
+  calls the extractor missed, and declarations that never have a caller to
+  find.
+  - A call on a value with a declared type resolves to that type's method:
+    `scanner.bytes(for:)` where `scanner` is annotated, built with
+    `FileScanner()`, read with `@Environment(FileScanner.self)` or
+    returned by a function that declares it. This covers parameters, locals,
+    optional chains, `tour!.drive()` and chains of properties. A value whose
+    type is not written stays a `sym:` stub.
+  - Calls nested more than 40 syntax levels deep are found. A long SwiftUI
+    `body` lost them without a warning.
+  - The code in a stored property's initial value, in `willSet` and `didSet`,
+    and in a `subscript` is scanned.
+  - `!ready()` and `2 * size()` are calls. The grammar binds the operator to
+    the callee.
+  - A function passed by name (`.map(digest)`, `Button(action: submit)`,
+    `#selector(tick)`) makes a `CALLS` edge, unless a parameter or a local has
+    the same name.
+  - Protocol witnesses, `override` members and operators are not orphans. A
+    witness needs the conformance in the source, so `makeBody` on a type that
+    is not a style is still reported.
+- **Wrong `CALLS` edges are gone.** A call on an unknown receiver
+  (`a.b().decode()`) matched any function of that name in the repository, and
+  a call to a local function or closure matched a method with its name.
+- **The Public API table leaves out tests.** It counts callers by the same
+  rule as CodeRank, and lists no declaration from a test path.
+
+### Changed
+
+- `analyze` ranks with `RESOLVES_TO` as well, as `rank_nodes` already did. An
+  extension method called on an external type (`Text("a").kpFont()`) is a
+  stub edge, and without it the method left the fan-in and Public API tables.
+- A method node records `"override": true` in its metadata when the source
+  says so. Rebuild the graph (`swiftkg build`) to get the new edges and the
+  metadata.
+
 ## [0.6.0] - 2026-12-10
 
 ### Added
@@ -469,6 +507,12 @@ First release. SwiftKG is the fleet's fourth language module, built on
   Deterministic AST extraction that works on any checkout — and on Linux CI —
   is worth more than resolution that works only where the target compiles.
 
-[Unreleased]: https://github.com/Flux-Frontiers/swift_kg/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/Flux-Frontiers/swift_kg/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/Flux-Frontiers/swift_kg/compare/v0.5.1...v0.6.0
+[0.5.1]: https://github.com/Flux-Frontiers/swift_kg/compare/v0.5.0...v0.5.1
+[0.5.0]: https://github.com/Flux-Frontiers/swift_kg/compare/v0.4.0...v0.5.0
+[0.4.0]: https://github.com/Flux-Frontiers/swift_kg/compare/v0.3.0...v0.4.0
+[0.3.0]: https://github.com/Flux-Frontiers/swift_kg/compare/v0.2.1...v0.3.0
+[0.2.1]: https://github.com/Flux-Frontiers/swift_kg/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/Flux-Frontiers/swift_kg/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Flux-Frontiers/swift_kg/releases/tag/v0.1.0

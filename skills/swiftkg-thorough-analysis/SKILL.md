@@ -29,10 +29,10 @@ Performs comprehensive architectural analysis of any Swift repository using Swif
 | Phase | Name | What it computes |
 |---|---|---|
 | 1 | Baseline metrics | Node/edge counts by kind and relation |
-| 2 | CodeRank (global PageRank) | Weighted PageRank over CALLS + IMPORTS + INHERITS; seeds later phases |
+| 2 | CodeRank (global PageRank) | Weighted PageRank over CALLS + IMPORTS + INHERITS + RESOLVES_TO; seeds later phases |
 | 3 | Fan-in analysis | Most-called functions/methods (CodeRank-seeded; SQL fallback) |
 | 4 | Fan-out analysis | Functions that call the most others — orchestrators, god functions |
-| 5 | Orphan detection | Declarations with zero callers (entry-point aware for TS) |
+| 5 | Orphan detection | Declarations with zero callers (entry-point aware) |
 | 6 | Pattern detection | Core modules and architectural coupling patterns |
 | 7 | Module coupling | IMPORTS + cross-module CALLS; cohesion scores per module |
 | 8 | Critical call chains | Deepest high-traffic call paths |
@@ -93,10 +93,11 @@ Excluding tests has one reverse artifact worth knowing: anything called only
 from tests then has no visible callers. A `public` or `open` declaration is
 never reported as an orphan -- its callers are outside the repository by
 definition -- but an `internal` helper exercised only by `@testable import`
-will be. Two smaller categories also survive the filter: an operator
-declaration (`static func -`) is never matched by its infix call site, and a
-method satisfying a protocol requirement is reached through dispatch rather
-than a direct call.
+will be. Live code also survives the filter when its only use leaves no `CALLS`
+edge: a call at file scope in a script or `main.swift`, a call on a value
+whose type is not written (a collection element, a closure's `$0`), or a name
+that several files declare. Check a candidate with a text search before calling
+it dead.
 
 Alternatively, from an MCP session simply call `analyze_repo()` — same analysis, returned as Markdown.
 
@@ -108,7 +109,7 @@ Alternatively, from an MCP session simply call `analyze_repo()` — same analysi
 | **High fan-out** | Orchestrators / coordination hubs; extreme values suggest god functions worth splitting |
 | **CodeRank top nodes** | The structurally most important declarations repo-wide — review these first before refactoring |
 | **SIR centrality** | Independent structural-importance ranking; agreement with CodeRank strengthens the signal |
-| **Orphans** | Dead-code candidates — but Swift's framework-driven entry points are excluded — `public`/`open` declarations, protocol witnesses, SwiftUI `body`, UIKit lifecycle methods and test code. Not every zero-caller node is dead, and in Swift most of them are not |
+| **Orphans** | Dead-code candidates — but Swift's framework-driven entry points are excluded — `public`/`open` declarations, protocol witnesses, `override` members, operators, SwiftUI `body`, UIKit lifecycle methods and test code. Not every zero-caller node is dead, and in Swift most of them are not |
 | **Module coupling** | High cross-module CALLS + IMPORTS with low cohesion = tight coupling; candidates for boundary cleanup |
 | **doc-comment coverage** | Directly determines semantic retrieval quality: good coverage → strong `query`/`pack` results; low coverage → degraded semantic queries |
 | **Hierarchy depth** | Deep INHERITS/EXTENDS chains signal fragile base-class problems |

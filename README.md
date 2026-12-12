@@ -56,7 +56,9 @@ every other file's declarations without an import statement. That makes the
 repository the correct resolution scope rather than an approximation of one,
 so calls and type references resolve across files. A name declared twice
 resolves to nothing rather than to an arbitrary one of the two — an honest
-`sym:` stub beats a confidently wrong edge.
+`sym:` stub beats a confidently wrong edge. A call on a value resolves when
+the value's type is written down (`let scanner: FileScanner`, or
+`= FileScanner()`); SwiftKG does not infer types.
 
 **Extensions are a unit of authorship.** A type's conformances and much of its
 behaviour routinely live in an extension in a different file. Each extension
@@ -94,7 +96,7 @@ and `explain`'s reasoning about zero-caller declarations all read it directly.
 |----------|-------------|
 | `CONTAINS` | module → type/function, type → member |
 | `IMPORTS` | module → `sym:<Module>` (a Swift import names a module, not a file) |
-| `CALLS` | function/method → function, method, or type initializer |
+| `CALLS` | function/method/property → function, method, or type initializer, called or passed by name |
 | `INHERITS` | class or actor → superclass |
 | `CONFORMS` | type or extension → protocol |
 | `EXTENDS` | extension → the type it extends |
