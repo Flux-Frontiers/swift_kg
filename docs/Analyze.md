@@ -61,7 +61,9 @@ graph can see. Swift states access level with a keyword and SwiftKG stores it,
 so this phase is a SQL query over data already in the graph. That is more
 accurate as well as tidier: a grep cannot tell `public` in code from "public"
 in a comment, cannot see an access level written on the enclosing extension,
-and cannot distinguish `public` from `open`.
+and cannot distinguish `public` from `open`. Declarations in test paths are
+left out, and the fan-in column counts callers outside test paths, by the same
+rule as [CodeRank](CODERANK.md).
 
 **Phase 11, type hierarchy.** Depth is computed over `INHERITS` alone.
 Conformance is not a depth relation — a type may conform to any number of
@@ -81,6 +83,12 @@ The phase excludes:
 - anything `public` or `open` — its callers are outside the indexed module
 - protocol witnesses and lifecycle members: `description`, `encode(to:)`,
   `hash(into:)`, `body`, `viewDidLoad`, `init`, `deinit`, …
+- a method that satisfies a protocol its type conforms to: any protocol in the
+  repository, and the common SwiftUI, UIKit, AppKit, MetalKit and WebKit ones
+  (`ButtonStyle.makeBody`, `MTKViewDelegate.draw`). The conformance has to be
+  in the source, on the type, an extension or a superclass
+- an `override`, which is called through the superclass
+- operators (`static func ==`), which are used and never called by name
 - type declarations, which are referenced in type positions that never appear
   in the call graph
 - test code, and files under `Views/`, `Scenes/`, `Screens/`
@@ -88,3 +96,15 @@ The phase excludes:
 
 Without those exclusions the orphan list is mostly framework entry points, and
 the genuinely dead code is buried in it.
+
+What remains is a list of candidates. These uses leave no `CALLS` edge, so a
+live function can still appear:
+
+- a call at file scope, in a script or `main.swift`
+- a call on a value whose type is not written: a collection element
+  (`for leg in path`), a closure's `$0`, `let x = a ?? b`
+- a name that several files declare
+- a file `tree-sitter-swift` cannot parse, which adds nothing to the graph
+
+`swiftkg` does not read `.gitignore`. Exclude generated or vendored Swift with
+`[tool.swiftkg] exclude`.

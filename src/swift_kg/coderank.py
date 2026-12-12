@@ -119,6 +119,23 @@ def _safe_norm_sum(scores: Mapping[str, float]) -> dict[str, float]:
     return {k: max(v, 0.0) / total for k, v in scores.items()}
 
 
+def is_test_path(module_path: str) -> bool:
+    """Return True if a module path appears to be test code.
+
+    SwiftPM puts a package's tests under ``Tests/``, and the convention for the
+    files themselves is a ``Tests`` suffix (``StorageTests.swift``) rather than
+    an infix like ``.test.ts``.
+
+    :param module_path: Repository-relative path of a Swift file.
+    """
+    lowered = module_path.lower()
+    return (
+        "/tests/" in lowered
+        or lowered.startswith("tests/")
+        or lowered.endswith(("tests.swift", "test.swift", "spec.swift"))
+    )
+
+
 def build_code_graph(
     sqlite_path: str,
     *,
@@ -165,19 +182,8 @@ def build_code_graph(
 
         if kinds and kind not in kinds:
             continue
-        if exclude_test_paths and module_path:
-            lowered = module_path.lower()
-            if (
-                # SwiftPM puts a package's tests under `Tests/`, and the
-                # convention for the files themselves is a `Tests` suffix
-                # (`StorageTests.swift`) rather than an infix like `.test.ts`.
-                "/tests/" in lowered
-                or lowered.startswith("tests/")
-                or lowered.endswith("tests.swift")
-                or lowered.endswith("test.swift")
-                or lowered.endswith("spec.swift")
-            ):
-                continue
+        if exclude_test_paths and module_path and is_test_path(module_path):
+            continue
 
         graph.add_node(
             row["id"],

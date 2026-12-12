@@ -22,7 +22,8 @@ Node kinds:
 Edge relations:
   CONTAINS    — module→type/function, type→member
   IMPORTS     — module→`sym:<Module>` (Swift imports name modules, not files)
-  CALLS       — function/method→function/method/type-initializer
+  CALLS       — function/method/property→function/method/type-initializer,
+                whether called or passed by name (``Button(action: submit)``)
   INHERITS    — class/actor→superclass
   CONFORMS    — type/extension→protocol
   EXTENDS     — extension→extended type
@@ -51,9 +52,10 @@ Author: Eric G. Suchanek, PhD
 from __future__ import annotations
 
 import re
+from collections import ChainMap
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from kg_utils.extractor import KGExtractor
 from kg_utils.specs import EdgeSpec, NodeSpec
@@ -454,6 +456,33 @@ def _member_name(node: Any, source: bytes) -> str:
     return _node_text(name_node, source).strip()
 
 
+def _property_code(node: Any, name: str, source: bytes) -> list[Any]:
+    """Return the nodes holding the code that belongs to one declared property.
+
+    ``let a = f(), b = g()`` is one declaration, so each name takes only the
+    value written after it.
+    """
+    code: list[Any] = []
+    owner = name
+    for index, child in enumerate(node.children):
+        if child.type == "pattern":
+            owner = _bound_name(child, source) or name
+        elif owner == name and (
+            child.type == "willset_didset_block"
+            or node.field_name_for_child(index) in ("value", "computed_value")
+        ):
+            code.append(child)
+    return code
+
+
+def _is_override(node: Any) -> bool:
+    """Return True if a declaration carries the ``override`` modifier."""
+    modifiers = next((c for c in node.children if c.type == "modifiers"), None)
+    return modifiers is not None and any(
+        c.type == "member_modifier" and c.text == b"override" for c in modifiers.children
+    )
+
+
 #: Swift access levels, ordered least to most visible. `internal` is the
 #: language default and is what an unmodified declaration gets.
 _VISIBILITY_LEVELS = ("private", "fileprivate", "internal", "package", "public", "open")
@@ -518,41 +547,126 @@ def _inheritance_targets(node: Any, source: bytes) -> list[str]:
     return names
 
 
-def _call_target_name(call_node: Any, source: bytes) -> tuple[str, str]:
-    """Return ``(receiver, callee)`` for a call expression.
+def _is_subscript_access(call_node: Any, source: bytes) -> bool:
+    """Return True for ``items[id]``, which the grammar parses as a call.
 
-    ``call_expression`` has no ``function`` field — its children are a
-    ``simple_identifier`` or a ``navigation_expression`` followed by a
-    ``call_suffix``. ``helper()`` yields ``("", "helper")`` and
-    ``Service.make()`` yields ``("Service", "make")``.
+    Treating it as one wires every stored collection into the CALLS graph as a
+    callee.
     """
-    if not call_node.children:
-        return "", ""
-
-    # `items[id]` parses as a call_expression whose suffix is a subscript.
-    # It is a subscript access, not a call to `items`, and treating it as one
-    # wires every stored collection into the CALLS graph as a callee.
     suffix = call_node.children[-1]
-    if suffix.type == "call_suffix" and _node_text(suffix, source).lstrip().startswith("["):
-        return "", ""
+    return suffix.type == "call_suffix" and _node_text(suffix, source).lstrip().startswith("[")
 
-    head = call_node.children[0]
 
-    if head.type == "simple_identifier":
-        return "", _node_text(head, source).strip()
+def _without_operators(node: Any) -> Any:
+    """Return the operand a call or member access applies to.
 
-    if head.type == "navigation_expression":
-        text = _node_text(head, source).strip()
-        parts = [p for p in text.replace("?", "").split(".") if p]
-        if len(parts) < 2:
-            return "", ""
-        callee = parts[-1]
-        receiver = parts[-2]
-        if not _IDENTIFIER_RE.match(callee):
-            return "", ""
-        return (receiver if _IDENTIFIER_RE.match(receiver) else ""), callee
+    The grammar binds an operator tighter than the call after it: ``!ready()``
+    is a call whose head is ``!ready``, and ``a * b.size()`` one whose receiver
+    is ``a * b``.  Parentheses in the source are a ``tuple_expression``, so an
+    operator found here never applies to the result.  An implicit member
+    (``.shared``) is a ``prefix_expression`` too, and stays as it is, since
+    what it belongs to is not written.
+    """
+    while True:
+        if node.type == "prefix_expression" and node.children[0].type != ".":
+            operand = node.child_by_field_name("target")
+        else:
+            operand = node.child_by_field_name("rhs")
+        if operand is None:
+            return node
+        node = operand
 
-    return "", ""
+
+def _navigation_member(node: Any, source: bytes) -> str:
+    """Return ``c`` for the ``navigation_expression`` ``a.b.c``, or ``""``."""
+    suffix = node.child_by_field_name("suffix")
+    member = suffix.child_by_field_name("suffix") if suffix is not None else None
+    text = _node_text(member, source).strip() if member is not None else ""
+    return text if _IDENTIFIER_RE.match(text) else ""
+
+
+def _written_type(node: Any, source: bytes) -> str:
+    """Return the nominal type a type node names, e.g. ``Cart.View`` for ``Cart.View?``.
+
+    Optionality, ``some`` and ``any`` are dropped because a member call reads
+    the same through them.  Anything that is not one named type (an array, a
+    tuple, a function, a composition) yields ``""``.
+    """
+    if node.type == "type_annotation":
+        node = node.child_by_field_name("name")
+    while node is not None and node.type in ("optional_type", "opaque_type", "existential_type"):
+        node = node.child_by_field_name("wrapped") or next(iter(node.named_children), None)
+    if node is None or node.type != "user_type":
+        return ""
+    return ".".join(_node_text(c, source) for c in node.children if c.type == "type_identifier")
+
+
+def _declared_value_types(node: Any, source: bytes) -> dict[str, str]:
+    """Map each name a function or property declares to the type it yields.
+
+    For a function that is its return type.  For a property it is the
+    annotation, the type in ``@Environment(Type.self)``, or the type an
+    initializer call names (``= Scanner()``).  A type that is not written down
+    is ``""``: the name is known, its type is not.
+
+    :param node: A function or property declaration node.
+    :param source: File bytes.
+    :return: Name to written type.
+    """
+    if node.type not in _PROPERTY_MEMBERS:
+        result = node.children_by_field_name("name")[1:]
+        return {_member_name(node, source): _written_type(result[0], source) if result else ""}
+
+    environment = ""
+    modifiers = next((c for c in node.children if c.type == "modifiers"), None)
+    for attribute in modifiers.children if modifiers is not None else ():
+        match = re.match(r"@Environment\(\s*([\w.]+)\.self\s*\)", _node_text(attribute, source))
+        if match:
+            environment = match.group(1)
+
+    types = dict.fromkeys(_member_names(node, source), environment)
+    name = ""
+    for child in node.children:
+        if child.type == "pattern":
+            name = _bound_name(child, source)
+        elif child.type == "type_annotation" and name in types:
+            types[name] = _written_type(child, source)
+        elif child.type == "call_expression" and types.get(name) == "":
+            # Only an uppercase head is a type; `= makeScanner()` says nothing.
+            head = _node_text(child.children[0], source)
+            if re.fullmatch(r"[A-Z]\w*(\.[A-Z]\w*)*", head):
+                types[name] = head
+    return types
+
+
+def _bound_name(pattern: Any, source: bytes) -> str:
+    """Return the single name a ``pattern`` binds, or ``""`` for a tuple or enum case."""
+    bound = pattern.child_by_field_name("bound_identifier")
+    return _node_text(bound, source) if bound is not None else ""
+
+
+def _trailing_closure(node: Any) -> Any | None:
+    """Return the closure an expression ends with, if it is a call that has one."""
+    while node.type in ("try_expression", "await_expression"):
+        node = node.child_by_field_name("expr")
+    if node.type != "call_expression":
+        return None
+    return next((c for c in node.children[-1].children if c.type == "lambda_literal"), None)
+
+
+def _pattern_names(pattern: Any, source: bytes) -> Iterator[str]:
+    """Yield every name a pattern binds.
+
+    An identifier after a dot is an enum case being matched (``.play``), not a
+    name being bound.
+    """
+    previous = ""
+    for child in pattern.children:
+        if child.type == "pattern":
+            yield from _pattern_names(child, source)
+        elif child.type == "simple_identifier" and previous != ".":
+            yield _node_text(child, source)
+        previous = child.type
 
 
 # ---------------------------------------------------------------------------
@@ -655,8 +769,13 @@ class SymbolTable:
         self.functions: dict[str, list[str]] = {}
         #: bare method name → list of node_id
         self.methods: dict[str, list[str]] = {}
-        #: "Type.member" → list of node_id
+        #: "Outer.Type.member" -> list of node_id
         self.qualified: dict[str, list[str]] = {}
+        #: the same keys, plus bare file-scope names -> the types written for
+        #: that member's value, each with the scope it was written in
+        self.value_types: dict[str, set[tuple[str, tuple[str, ...]]]] = {}
+        #: qualified type name -> (base, scope) for each inheritance specifier
+        self.bases: dict[str, list[tuple[str, tuple[str, ...]]]] = {}
 
     # -- population -----------------------------------------------------
 
@@ -676,6 +795,15 @@ class SymbolTable:
         self.methods.setdefault(name, []).append(node_id)
         if owner:
             self.qualified.setdefault(f"{owner}.{name}", []).append(node_id)
+
+    def add_value_type(self, owner: str, name: str, written: str) -> None:
+        """Record the type ``owner.name`` yields; ``owner`` is ``""`` at file scope."""
+        key = f"{owner}.{name}" if owner else name
+        scope = tuple(owner.split(".")) if owner else ()
+        self.value_types.setdefault(key, set()).add((written, scope))
+
+    def add_bases(self, owner: str, bases: list[str], scope: tuple[str, ...]) -> None:
+        self.bases.setdefault(owner, []).extend((base, scope) for base in bases)
 
     # -- lookup ---------------------------------------------------------
 
@@ -729,61 +857,403 @@ class SymbolTable:
             return entries[0][1] if len(entries) == 1 else None
         return None
 
-    def resolve_call(
-        self,
-        receiver: str,
-        callee: str,
-        enclosing_type: str,
-        enclosing_super: str = "",
-        scope: tuple[str, ...] = (),
-    ) -> str | None:
-        """Resolve a call to a node ID, or ``None`` when it cannot be pinned down.
+    def type_key(self, name: str, scope: tuple[str, ...] = ()) -> str:
+        """Return the qualified name ``name`` refers to from ``scope``.
 
-        Tried in order of confidence: an explicit receiver (with ``self``
-        rewritten to the enclosing type and ``super`` to its superclass), a
-        member of the enclosing type, a free function, an initializer call on a
-        known type, and finally a repo-unique method name.
+        A name the repository does not declare is returned as written, because
+        an ``extension Color`` still gives ``Color`` first-party members.
         """
-        if receiver in ("self", "Self") and enclosing_type:
-            receiver = enclosing_type
-        elif receiver == "super":
-            # `super.fetch(...)` names the superclass's member, and an override
-            # calling up is one of the more informative edges in a class graph.
-            receiver = enclosing_super
+        for key in self._scoped_names(name, scope):
+            if key in self.types:
+                return key
+        return name
 
-        if receiver:
-            hit = self._unique(self.qualified.get(f"{receiver}.{callee}"))
-            if hit:
-                return hit
-            # `Service.make()` where Service is a type but the member is
-            # inherited or external: fall through rather than guess.
+    def lineage(self, type_name: str) -> Iterator[str]:
+        """Yield ``type_name``, then every base it inherits from, nearest first."""
+        queue, seen = [type_name], set()
+        while queue:
+            key = queue.pop(0)
+            if key in seen:
+                continue
+            seen.add(key)
+            yield key
+            queue.extend(self.type_key(base, scope) for base, scope in self.bases.get(key, ()))
 
-        if enclosing_type and not receiver:
-            hit = self._unique(self.qualified.get(f"{enclosing_type}.{callee}"))
-            if hit:
-                return hit
+    def members(self, type_name: str, name: str) -> list[str]:
+        """Return the node IDs ``type_name.name`` may mean, nearest declaration first."""
+        for key in self.lineage(type_name):
+            if found := self.qualified.get(f"{key}.{name}"):
+                return found
+        return []
 
-        if not receiver:
-            hit = self._unique(self.functions.get(callee))
-            if hit:
-                return hit
+    def value_type(self, type_name: str, name: str) -> str | None:
+        """Return the qualified type of ``type_name.name``, or ``None`` if not certain.
 
-            # `Point(x: 1, y: 2)` is an initializer call, which in Swift is
-            # written exactly like a function call on the type's own name.
-            type_hit = self.type_id(callee, scope)
-            if type_hit is not None:
-                return type_hit
-
-            hit = self._unique(self.methods.get(callee))
-            if hit:
-                return hit
-
+        :param type_name: Qualified owner, or ``""`` for a file-scope name.
+        """
+        owners = self.lineage(type_name) if type_name else [""]
+        for owner in owners:
+            written = self.value_types.get(f"{owner}.{name}" if owner else name)
+            if not written:
+                continue
+            if len(written) > 1:
+                return None
+            text, scope = next(iter(written))
+            if text == "Self":
+                return type_name
+            return self.type_key(text, scope) if text else None
         return None
+
+    def resolve_member(self, type_name: str, callee: str) -> str | None:
+        """Resolve a call to ``type_name.callee``.
+
+        ``var open`` and ``func open(_:)`` can share a name, and it is the
+        function that is called.
+        """
+        found = self.members(type_name, callee)
+        return self._unique([i for i in found if not i.startswith("prop:")] or found)
+
+    def resolve_call(self, callee: str, scope: tuple[str, ...]) -> str | None:
+        """Resolve a call with no receiver, or ``None`` when it cannot be pinned down.
+
+        Tried in order of confidence: a member of an enclosing type, a free
+        function, an initializer call on a known type, and finally a
+        repo-unique method name.
+
+        :param callee: Name being called.
+        :param scope: Enclosing type names, outermost first.
+        """
+        for depth in range(len(scope), 0, -1):
+            owner = ".".join(scope[:depth])
+            if self.members(owner, callee):
+                return self.resolve_member(owner, callee)
+
+        hit = self._unique(self.functions.get(callee))
+        if hit:
+            return hit
+
+        # `Point(x: 1, y: 2)` is an initializer call, which in Swift is
+        # written exactly like a function call on the type's own name.
+        return self.type_id(callee, scope) or self._unique(self.methods.get(callee))
+
+    def resolve_reference(self, name: str, scope: tuple[str, ...]) -> str | None:
+        """Resolve a bare name used as a value to the function it names, if it is one.
+
+        Stricter than :meth:`resolve_call`, because most bare names are not
+        functions: a member of an enclosing type must be a method, and a free
+        function counts only where no property we cannot see could hide it.
+        """
+        for depth in range(len(scope), 0, -1):
+            if found := self.members(".".join(scope[:depth]), name):
+                return self.as_function(found)
+        owner = ".".join(scope)
+        if owner and any(
+            key not in self.types and key not in _KNOWN_EXTERNAL_PROTOCOLS
+            for key in self.lineage(owner)
+        ):
+            return None
+        return self._unique(self.functions.get(name))
+
+    def as_function(self, candidates: list[str]) -> str | None:
+        """Return the one candidate if it is a function or method, not a property."""
+        hit = self._unique(candidates)
+        return hit if hit and hit.startswith(("fn:", "meth:")) else None
 
     @staticmethod
     def _unique(candidates: list[str] | None) -> str | None:
-        if candidates and len(candidates) == 1:
-            return candidates[0]
+        """Return the one node all ``candidates`` name; overloads share a node."""
+        return candidates[0] if candidates and len(set(candidates)) == 1 else None
+
+
+# ---------------------------------------------------------------------------
+# Call scanner
+# ---------------------------------------------------------------------------
+
+#: Nodes whose declarations are not visible after them.
+_BLOCK_NODES = frozenset(
+    {
+        "statements",
+        "lambda_literal",
+        "if_statement",
+        "while_statement",
+        "for_statement",
+        "switch_entry",
+        "catch_block",
+        "computed_setter",
+        "willset_clause",
+        "didset_clause",
+        "function_declaration",
+        "class_declaration",
+    }
+)
+
+#: Names Swift declares without writing them.
+_IMPLICIT_NAMES: dict[str, str] = {
+    "catch_block": "error",
+    "computed_setter": "newValue",
+    "willset_clause": "newValue",
+    "didset_clause": "oldValue",
+}
+
+#: Wrappers an expression's type reads straight through.
+_TRANSPARENT_FIELDS: dict[str, str] = {
+    "try_expression": "expr",
+    "await_expression": "expr",
+    "postfix_expression": "target",
+    "tuple_expression": "value",
+}
+
+
+class _Binding(NamedTuple):
+    """A step of the walk at which names come into scope.
+
+    :param names: The names declared.
+    :param value: The expression giving a single name its value, if any.
+    :param type: Qualified type when it is annotated.
+    """
+
+    names: list[str]
+    value: Any | None = None
+    type: str | None = None
+
+
+class _CallScanner:
+    """Find what one body calls, or passes by name, and resolve each target.
+
+    Walks the body in source order carrying the names in scope: a parameter or
+    local hides a member of the same name exactly where Swift says it does.
+    That is what makes the declared type of ``host`` safe to use for
+    ``host.load()``.  Only written types are read; nothing is inferred, so an
+    unknown receiver stays unknown.
+
+    :param source: File bytes.
+    :param symbols: The completed symbol table.
+    :param scope: Enclosing type names, outermost first.
+    :param enclosing_super: The enclosing type's superclass as written, or ``""``.
+    """
+
+    def __init__(
+        self, source: bytes, symbols: SymbolTable, scope: tuple[str, ...], enclosing_super: str
+    ) -> None:
+        self.source = source
+        self.symbols = symbols
+        self.scope = scope
+        self.enclosing_super = enclosing_super
+        self._misparsed_blocks: dict[int, _Binding] = {}
+
+    def targets(self, roots: list[Any]) -> Iterator[str]:
+        """Yield a node ID, or a ``sym:`` stub, for every call under ``roots``.
+
+        Uses an explicit stack: SwiftUI bodies nest far deeper than they look,
+        and a recursion guard would silently drop the innermost calls.
+
+        :param roots: Parameters first, then the nodes holding code.
+        """
+        env: ChainMap[str, str | None] = ChainMap()
+        stack: list[tuple[Any, ChainMap[str, str | None]]] = [(n, env) for n in reversed(roots)]
+        while stack:
+            node, env = stack.pop()
+            if isinstance(node, _Binding):
+                self._bind(node, env, env)
+                continue
+            if node.type == "else" and node.parent.type == "if_statement":
+                env.maps[0].clear()  # `if let` names end with the first block
+            if node.type == "call_expression":
+                target = self._call_target(node, env)
+                if target:
+                    yield target
+            elif node.type in ("value_argument", "selector_expression"):
+                target = self._reference_target(node, env)
+                if target:
+                    yield target
+            if node.type == "function_declaration":
+                env[_member_name(node, self.source)] = None
+            if node.type in _BLOCK_NODES:
+                outer, env = env, env.new_child()
+                if binding := self._misparsed_blocks.get(node.id):
+                    self._bind(binding, env, outer)
+                if node.type in _IMPLICIT_NAMES:
+                    env[_IMPLICIT_NAMES[node.type]] = None
+            stack.extend((step, env) for step in reversed(self._steps(node)))
+
+    # ------------------------------------------------------------------
+    # Names in scope
+    # ------------------------------------------------------------------
+
+    def _steps(self, node: Any) -> list[Any]:
+        """Return a node's children, with a :class:`_Binding` where each name takes effect.
+
+        ``let a = f(a)`` calls ``f`` with the outer ``a``, so a name is bound
+        only after its value has been visited.
+        """
+        if node.type in ("parameter", "lambda_parameter", "capture_list_item"):
+            return [*node.children, *self._parameter_bindings(node)]
+        if node.type == "pattern":
+            return node.children  # the declaration holding it does the binding
+
+        steps: list[Any] = []
+        pending: _Binding | None = None
+        typed = False  # annotated, or destructured so that no value types it
+        previous = ""
+        for index, child in enumerate(node.children):
+            if child.type == "pattern":
+                name = (
+                    _bound_name(child, self.source) if node.type == "property_declaration" else ""
+                )
+                pending = _Binding([name] if name else list(_pattern_names(child, self.source)))
+                typed = not name
+            elif node.field_name_for_child(index) == "bound_identifier":
+                # `if let host` with no value rebinds the name it shadows.
+                # `let self` changes nothing.
+                name = _node_text(child, self.source)
+                pending = _Binding([name], value=child) if name != "self" else None
+                typed = False
+            elif child.type == "type_annotation" and pending:
+                pending = _Binding(pending.names, type=self._annotated(child))
+                typed = True
+            elif previous == "=" and pending:
+                if not typed:
+                    pending = _Binding(pending.names, value=child)
+                # `if let a = await b() { ... }` parses with the block as a
+                # trailing closure of the value, so the name starts there.
+                block = _trailing_closure(child)
+                if block is not None and node.type != "property_declaration":
+                    self._misparsed_blocks[block.id] = pending
+                steps += [child, pending]
+                pending, previous = None, child.type
+                continue
+            elif pending and child.type in (",", "else", "statements", "where_clause"):
+                steps.append(pending)
+                pending = None
+            steps.append(child)
+            previous = child.type
+        return [*steps, pending] if pending else steps
+
+    def _parameter_bindings(self, node: Any) -> list[_Binding]:
+        names = node.children_by_field_name("name")
+        value = node.child_by_field_name("value")
+        if not names or (node.type == "capture_list_item" and value is None):
+            return []  # `[weak host]` is the same `host`; only `[h = host]` declares one
+        written = self._annotated(names[1]) if len(names) > 1 else None
+        return [_Binding([_node_text(names[0], self.source)], value, written)]
+
+    def _bind(
+        self,
+        binding: _Binding,
+        env: ChainMap[str, str | None],
+        value_env: ChainMap[str, str | None],
+    ) -> None:
+        """Bring a binding's names into ``env``, typing its value in ``value_env``."""
+        bound = binding.type
+        if bound is None and binding.value is not None:
+            bound = self._type_of(binding.value, value_env)
+        env.update(dict.fromkeys(binding.names, bound))
+
+    def _annotated(self, node: Any) -> str | None:
+        written = _written_type(node, self.source)
+        return self.symbols.type_key(written, self.scope) if written else None
+
+    # ------------------------------------------------------------------
+    # Types
+    # ------------------------------------------------------------------
+
+    def _type_of(self, node: Any, env: ChainMap[str, str | None]) -> str | None:
+        """Return the qualified type of an expression, or ``None`` if it is not written down."""
+        if node.type == "self_expression":
+            return ".".join(self.scope) or None
+        if node.type == "super_expression":
+            return self.symbols.type_key(self.enclosing_super, self.scope) or None
+        if node.type == "simple_identifier":
+            return self._type_of_name(_node_text(node, self.source), env)
+        if node.type == "navigation_expression":
+            owner = self._receiver_type(node, env)
+            member = _navigation_member(node, self.source)
+            if not owner or not member:
+                return None
+            if member == "self":
+                return owner
+            nested = f"{owner}.{member}"
+            return (
+                nested if nested in self.symbols.types else self.symbols.value_type(owner, member)
+            )
+        if node.type == "call_expression":
+            # `Host()` has the type it names; `model.make()` its return type.
+            if _is_subscript_access(node, self.source):
+                return None
+            return self._type_of(node.children[0], env)
+        if node.type == "constructor_expression":
+            return self._annotated(node.child_by_field_name("constructed_type"))
+        if node.type == "as_expression":
+            return self._annotated(node.child_by_field_name("name"))
+        inner = node.child_by_field_name(_TRANSPARENT_FIELDS.get(node.type, ""))
+        return self._type_of(inner, env) if inner is not None else None
+
+    def _receiver_type(self, navigation: Any, env: ChainMap[str, str | None]) -> str | None:
+        """Return the type of ``a`` in the ``navigation_expression`` ``a.b``."""
+        return self._type_of(_without_operators(navigation.child_by_field_name("target")), env)
+
+    def _type_of_name(self, name: str, env: ChainMap[str, str | None]) -> str | None:
+        if name in ("self", "Self"):
+            return ".".join(self.scope) or None
+        if name in env:
+            return env[name]
+        for depth in range(len(self.scope), 0, -1):
+            owner = ".".join(self.scope[:depth])
+            if self.symbols.members(owner, name):
+                return self.symbols.value_type(owner, name)
+        if name in self.symbols.value_types:
+            return self.symbols.value_type("", name)
+        return self.symbols.type_key(name, self.scope) if name[:1].isupper() else None
+
+    # ------------------------------------------------------------------
+    # Targets
+    # ------------------------------------------------------------------
+
+    def _call_target(self, node: Any, env: ChainMap[str, str | None]) -> str | None:
+        """Return what a call expression calls, or ``None`` if it names no declaration.
+
+        ``call_expression`` has no ``function`` field: its first child is a
+        ``simple_identifier`` or a ``navigation_expression``.
+        """
+        if _is_subscript_access(node, self.source):
+            return None
+        head = _without_operators(node.children[0])
+        if head.type == "simple_identifier":
+            callee = _node_text(head, self.source)
+            if callee in env or callee.startswith("$"):
+                # A closure held in a local or parameter, or a closure
+                # parameter (`$0()`).  It names no declaration, so a stub
+                # would stand for nothing.
+                return None
+            return self.symbols.resolve_call(callee, self.scope) or f"sym:{callee}"
+        if head.type == "navigation_expression":
+            callee = _navigation_member(head, self.source)
+            if not callee:
+                return None
+            receiver = self._receiver_type(head, env)
+            hit = self.symbols.resolve_member(receiver, callee) if receiver else None
+            return hit or f"sym:{callee}"
+        return None
+
+    def _reference_target(self, node: Any, env: ChainMap[str, str | None]) -> str | None:
+        """Return the function a call argument or ``#selector`` names, or ``None``.
+
+        Most arguments are ordinary values, so a name that is not certainly a
+        first-party function yields nothing, not a stub.
+        """
+        if node.type == "selector_expression":
+            value = next(iter(node.named_children), None)
+        else:
+            value = node.child_by_field_name("value")
+        if value is None:
+            return None
+        if value.type == "simple_identifier":
+            name = _node_text(value, self.source)
+            return None if name in env else self.symbols.resolve_reference(name, self.scope)
+        if value.type == "navigation_expression":
+            owner = self._receiver_type(value, env)
+            name = _navigation_member(value, self.source)
+            return self.symbols.as_function(self.symbols.members(owner, name)) if owner else None
         return None
 
 
@@ -1002,6 +1472,7 @@ class _FileWalker:
 
         if self.collect_only:
             self.symbols.add_type(qualname, kind, node_id)
+            self.symbols.add_bases(qualname, _inheritance_targets(node, self.source), scope)
         else:
             self._emitted.append(
                 NodeSpec(
@@ -1032,7 +1503,7 @@ class _FileWalker:
             node,
             owner_id=node_id,
             scope=(*scope, name),
-            enclosing_type=name,
+            enclosing_type=qualname,
             enclosing_super=self._superclass_of(node, kind, scope),
             member_visibility=own_visibility if kind == "protocol" else None,
         )
@@ -1076,8 +1547,13 @@ class _FileWalker:
         so they read as members of the type.
         """
         node_id = self._extension_node_id(node, name)
+        # `extension ForestTree.Book` extends the nested type, whose members
+        # answer to its full path.
+        extended = _written_type(node.child_by_field_name("name"), self.source) or name
 
-        if not self.collect_only:
+        if self.collect_only:
+            self.symbols.add_bases(extended, _inheritance_targets(node, self.source), ())
+        else:
             self._emitted.append(
                 NodeSpec(
                     node_id=node_id,
@@ -1117,7 +1593,7 @@ class _FileWalker:
             node,
             owner_id=node_id,
             scope=(name,),
-            enclosing_type=name,
+            enclosing_type=extended,
             # An extension cannot override, so `super` has no meaning in its body.
             enclosing_super="",
             member_visibility=_declared_visibility(node, self.source),
@@ -1215,7 +1691,9 @@ class _FileWalker:
             if kind == "function":
                 self.symbols.add_function(name, node_id)
             else:
-                self.symbols.add_method(scope[-1] if scope else "", name, node_id)
+                self.symbols.add_method(enclosing_type, name, node_id)
+            for declared, written in _declared_value_types(node, self.source).items():
+                self.symbols.add_value_type(enclosing_type, declared, written)
             return
 
         self._emitted.append(
@@ -1231,16 +1709,22 @@ class _FileWalker:
                 metadata={
                     "declaration": node.type,
                     "visibility": _visibility(node, self.source, member_visibility),
+                    **({"override": True} if _is_override(node) else {}),
                 },
             )
         )
         self._emitted.append(EdgeSpec(source_id=owner_id, target_id=node_id, relation="CONTAINS"))
+        # Parameters come first: they are in scope for the whole body. A
+        # subscript's body is an unnamed `computed_property` child.
         self._emit_calls(
-            node,
+            [
+                c
+                for c in node.children
+                if c.type in ("parameter", "function_body", "computed_property")
+            ],
             source_id=node_id,
             enclosing_type=enclosing_type,
             enclosing_super=enclosing_super,
-            scope=scope,
         )
 
     def _handle_property(
@@ -1256,6 +1740,9 @@ class _FileWalker:
         names = _member_names(node, self.source)
         if not names:
             return
+        if self.collect_only:
+            for declared, written in _declared_value_types(node, self.source).items():
+                self.symbols.add_value_type(enclosing_type, declared, written)
         for name in names:
             self._emit_property(
                 node,
@@ -1283,7 +1770,7 @@ class _FileWalker:
 
         if self.collect_only:
             if scope:
-                self.symbols.add_method(scope[-1], name, node_id)
+                self.symbols.add_method(enclosing_type, name, node_id)
             return
 
         self._emitted.append(
@@ -1303,13 +1790,13 @@ class _FileWalker:
             )
         )
         self._emitted.append(EdgeSpec(source_id=owner_id, target_id=node_id, relation="CONTAINS"))
-        # A computed property has a body, and that body calls things.
+        # A property's code is its computed body, its observers, or the value
+        # it starts with.
         self._emit_calls(
-            node,
+            _property_code(node, name, self.source),
             source_id=node_id,
             enclosing_type=enclosing_type,
             enclosing_super=enclosing_super,
-            scope=scope,
         )
 
     def _handle_typealias(
@@ -1406,47 +1893,19 @@ class _FileWalker:
     # ------------------------------------------------------------------
 
     def _emit_calls(
-        self,
-        node: Any,
-        *,
-        source_id: str,
-        enclosing_type: str,
-        enclosing_super: str,
-        scope: tuple[str, ...] = (),
+        self, roots: list[Any], *, source_id: str, enclosing_type: str, enclosing_super: str
     ) -> None:
-        body = node.child_by_field_name("body") or node.child_by_field_name("computed_value")
-        if body is None:
-            return
+        """Emit one CALLS edge per distinct target called or passed by name.
 
-        seen: set[str] = set()
-        for receiver, callee in self._collect_calls(body):
-            target_id = self.symbols.resolve_call(
-                receiver, callee, enclosing_type, enclosing_super, scope
-            )
-            if target_id is None:
-                if callee.startswith("$"):
-                    # `$0(...)` invokes a closure parameter. It names no
-                    # declaration anywhere in the repository or out of it, so a
-                    # stub would stand for nothing.
-                    continue
-                target_id = f"sym:{callee}"
-            if target_id == source_id or target_id in seen:
-                continue
-            seen.add(target_id)
-            self._emitted.append(
-                EdgeSpec(source_id=source_id, target_id=target_id, relation="CALLS")
-            )
-
-    def _collect_calls(self, node: Any, depth: int = 0) -> Iterator[tuple[str, str]]:
-        """Yield ``(receiver, callee)`` for every call in a body, closures included."""
-        if depth > 40:
-            return
-        for child in node.children:
-            if child.type == "call_expression":
-                receiver, callee = _call_target_name(child, self.source)
-                if callee:
-                    yield receiver, callee
-            yield from self._collect_calls(child, depth + 1)
+        :param roots: Parameters first, then the nodes holding the code.
+        """
+        scope = tuple(enclosing_type.split(".")) if enclosing_type else ()
+        scanner = _CallScanner(self.source, self.symbols, scope, enclosing_super)
+        for target_id in dict.fromkeys(scanner.targets(roots)):
+            if target_id != source_id:
+                self._emitted.append(
+                    EdgeSpec(source_id=source_id, target_id=target_id, relation="CALLS")
+                )
 
 
 # ---------------------------------------------------------------------------

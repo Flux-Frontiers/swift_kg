@@ -88,7 +88,7 @@ Swift allows several extensions on one type in one file; a bare
 |---|---|---|
 | `CONTAINS` | file → type, type → member | `callers(id, rel="CONTAINS")` |
 | `IMPORTS` | file → `sym:<Module>` | `callers(id, rel="IMPORTS")` |
-| `CALLS` | caller → callee or type initializer | `callers(id)` |
+| `CALLS` | caller → callee or type initializer, called or passed by name | `callers(id)` |
 | `INHERITS` | class/actor → superclass | subclasses of |
 | `CONFORMS` | type/extension → protocol | conformers of |
 | `EXTENDS` | extension → extended type | extensions of |
