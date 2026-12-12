@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-11
+
 ### Fixed
 
 - **`analyze` no longer lists live Swift code as orphaned.** Two kinds of fix:
@@ -44,6 +46,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A method node records `"override": true` in its metadata when the source
   says so. Rebuild the graph (`swiftkg build`) to get the new edges and the
   metadata.
+- The lock moves to tree-sitter 0.27.0 and tree-sitter-swift 0.7.4, which a new
+  install already gets. The 0.7.4 grammar parses some files that 0.7.3 could
+  not.
 
 ## [0.6.0] - 2026-12-10
 
@@ -507,7 +512,8 @@ First release. SwiftKG is the fleet's fourth language module, built on
   Deterministic AST extraction that works on any checkout — and on Linux CI —
   is worth more than resolution that works only where the target compiles.
 
-[Unreleased]: https://github.com/Flux-Frontiers/swift_kg/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/Flux-Frontiers/swift_kg/compare/v0.6.1...HEAD
+[0.6.1]: https://github.com/Flux-Frontiers/swift_kg/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/Flux-Frontiers/swift_kg/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/Flux-Frontiers/swift_kg/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/Flux-Frontiers/swift_kg/compare/v0.4.0...v0.5.0

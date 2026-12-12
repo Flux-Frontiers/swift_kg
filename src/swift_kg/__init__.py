@@ -18,7 +18,7 @@ KGExtractor SDK::
     from swift_kg import SwiftCodeExtractor
 """
 
-__version__ = "0.6.0"
+__version__ = "0.6.1"
 __author__ = "Eric G. Suchanek, PhD"
 
 from swift_kg.extractor import SwiftCodeExtractor
