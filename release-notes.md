@@ -1,32 +1,40 @@
-# Release Notes -- v0.6.0
+# Release Notes -- v0.6.1
 
-> Released: 2026-12-10
+> Released: 2026-12-11
 
-SwiftKG 0.6.0 lets a caller hand `SwiftKG` the embedder it already holds.
-kg-rag serves many KGs from one process; with this release it can pass its one
-embedder to SwiftKG instead of letting each store load its own copy of the
-model.
+SwiftKG 0.6.1 stops `swiftkg analyze` from listing live Swift code as orphaned.
+On Knowledge Press, a SwiftUI and Metal app, the list drops from 185
+declarations to 26, and to 22 with the tree-sitter-swift 0.7.4 grammar that a
+new install gets. The call graph behind it is more complete and has fewer wrong
+edges, so `callers`, `query` and the rankings improve with it.
 
 ## What changed
 
-**`SwiftKG` takes `embedder=`.** The new keyword-only argument accepts any
-`kg_utils.embedder.Embedder`. When it is given, queries and builds use it and
-no model loads. When it is left out, nothing changes: the default model loads
-on first use, as before.
+**Calls on typed values resolve.** SwiftKG now reads the type written for a
+property, parameter, local or function result, and sends the call to that
+type's method. It still infers nothing: when the type is not written down, the
+call stays an unresolved `sym:` stub rather than a guess.
 
-**A logo.** An Art Techno mark, the closure `{ }` drawn as gold traces around
-a die, with a banner at the top of the README in a dark version and a paper
-version for GitHub's light mode.
+**Calls that were missed are found.** Long SwiftUI bodies no longer lose their
+innermost calls. Initial values of stored properties, property observers and
+subscripts are scanned, and so are calls behind an operator or a force unwrap.
+A function passed by name, as in `Button(action: submit)`, counts as used.
 
-**Dependencies.** Requires kgmodule-utils 0.35.0, whose `KGModule` takes the
-embedder. The lock returns to sentence-transformers 5.7.0, since
-kgmodule-utils 0.35.0 caps it below 6, and moves filelock to 4.4.2. A new test
-fails if the lock would install two versions of one package on any platform.
+**Some code never has a visible caller.** Overrides, operators and methods that
+satisfy a protocol are called by the runtime or through the protocol, so they
+are no longer reported. The conformance has to be in the source, so dead code
+with a familiar name is still listed.
+
+**The Public API table leaves out tests**, and `analyze` ranks with the same
+edges `rank_nodes` already used.
 
 ## Upgrading
 
-Nothing to do. Existing calls, the CLI and the MCP server work unchanged, and
-no rebuild is needed.
+Rebuild each Swift graph with `swiftkg build` to get the new edges; until then
+an existing graph keeps its old ones. The API, the CLI and the MCP tools are
+unchanged. The orphan list is still a list of candidates:
+[docs/Analyze.md](https://github.com/Flux-Frontiers/swift_kg/blob/main/docs/Analyze.md)
+names the uses it cannot see.
 
 ---
 
