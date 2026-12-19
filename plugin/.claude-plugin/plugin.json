@@ -1,6 +1,6 @@
 {
   "name": "swiftkg",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "description": "Knowledge graph for Swift codebases -- AST extraction, hybrid semantic+structural search",
   "author": {
     "name": "Eric G. Suchanek, PhD"
