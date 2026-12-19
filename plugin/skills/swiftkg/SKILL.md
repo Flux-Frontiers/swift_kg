@@ -1,6 +1,6 @@
 ---
 name: swiftkg
-description: Expert knowledge for installing, configuring, and using the SwiftKG MCP server — a hybrid semantic + structural knowledge graph for Swift codebases. Use this skill when the user asks about: setting up SwiftKG in a project, installing swift-kg with pip or Poetry (pip install swift-kg), building the SQLite graph or sqlite-vec vector index, configuring .mcp.json for Claude Code or Kilo Code, configuring .vscode/mcp.json for GitHub Copilot, configuring claude_desktop_config.json for Claude Desktop, using the swiftkg CLI (swiftkg init, swiftkg build, swiftkg query, swiftkg pack, swiftkg analyze, swiftkg centrality, swiftkg bridges, swiftkg framework-nodes, swiftkg explain, swiftkg snapshot, swiftkg install-hooks, swiftkg download-model, swiftkg mcp), using the stats / query / pack / get_node / neighbors / callers / type_hierarchy / public_api / list_nodes / find_node / centrality / bridge_centrality / framework_nodes / find_definition_at / analyze_repo / explain / rank_nodes / query_ranked / explain_rank / snapshot_list / snapshot_show / snapshot_diff MCP tools, or troubleshooting SwiftKG errors.
+description: Expert knowledge for installing, configuring, and using the SwiftKG MCP server — a hybrid semantic + structural knowledge graph for Swift codebases. Use this skill when the user asks about: setting up SwiftKG in a project, installing swift-kg with uv, pip or Poetry (uv tool install swift-kg), building the SQLite graph or sqlite-vec vector index, configuring .mcp.json for Claude Code or Kilo Code, configuring .vscode/mcp.json for GitHub Copilot, configuring claude_desktop_config.json for Claude Desktop, using the swiftkg CLI (swiftkg init, swiftkg build, swiftkg query, swiftkg pack, swiftkg analyze, swiftkg centrality, swiftkg bridges, swiftkg framework-nodes, swiftkg explain, swiftkg snapshot, swiftkg install-hooks, swiftkg download-model, swiftkg mcp), using the stats / query / pack / get_node / neighbors / callers / type_hierarchy / public_api / list_nodes / find_node / centrality / bridge_centrality / framework_nodes / find_definition_at / analyze_repo / explain / rank_nodes / query_ranked / explain_rank / snapshot_list / snapshot_show / snapshot_diff MCP tools, or troubleshooting SwiftKG errors.
 ---
 
 # SwiftKG Skill
@@ -14,7 +14,11 @@ SwiftKG (package `swift-kg`, import `swift_kg`) indexes Swift repos into a hybri
 ## Installation
 
 ```bash
-# pip — full KG stack (graph store + sqlite-vec index + hybrid query + MCP server)
+# Global tool -- full KG stack (graph store + sqlite-vec index + hybrid query + MCP server).
+# Install it once; the Claude Code plugin runs this copy.
+uv tool install swift-kg
+
+# pip -- only to import SwiftKG as a library in your own project
 pip install swift-kg
 
 # Poetry
@@ -24,7 +28,7 @@ poetry add swift-kg
 poetry add "swift-kg @ git+https://github.com/Flux-Frontiers/swift_kg.git"
 ```
 
-The base package carries the whole stack — `kgmodule-utils[semantic,sqlite-vec]`, `mcp`, and `networkx` — so build/query/analyze/MCP all work from a plain install. Optional extras cover cross-KG (`kgdeps`) and the visualizers (`viz`, `viz3d`).
+The base package carries the whole stack — `kgmodule-utils[semantic,sqlite-vec]`, `mcp`, and `networkx` — so build/query/analyze/MCP all work from a plain install. There are no optional extras.
 
 ## One-Command Setup
 
@@ -38,7 +42,7 @@ Flags: `--model` (embedding model), `--skip-hooks`, `--skip-snapshot`, `--force`
 
 ## Build the Knowledge Graph
 
-SwiftKG has a **single build command** — there is no `build-sqlite` / `build-index` split:
+One command builds both stages; `build-sqlite` and `build-index` run them separately:
 
 ```bash
 # Graph + vector index in one step
@@ -93,9 +97,9 @@ Each command is available as `swiftkg <subcommand>` **or** a dedicated `swiftkg-
 | `bridges` | Module connectivity ranking — orchestrator/hub modules |
 | `framework-nodes` | Framework-like hubs: high SIR + high connectivity |
 | `explain` | Natural-language explanation of a node by ID |
-| `viz` / `swiftkg-viz` | Streamlit interactive graph explorer (`--port`, `--no-browser`; needs `[viz]` extra) |
-| `viz3d` / `swiftkg-viz3d` | 3-D PyVista visualizer (`--layout` allium/funnel; needs `[viz3d]` extra) |
-| `viz-timeline` / `swiftkg-viz-timeline` | Plotly timeline of snapshot metrics (`--type` 2d/3d; needs `[viz]` extra) |
+| `viz` | Streamlit interactive graph explorer (not yet available) |
+| `viz3d` | 3-D PyVista visualizer (not yet available) |
+| `viz-timeline` | Plotly timeline of snapshot metrics (not yet available) |
 | `snapshot save [VERSION]` | Capture a metrics snapshot (branch/tree-hash auto-detected) |
 | `snapshot list` | List snapshots newest-first (`--json`) |
 | `snapshot show <key>` | Full details for one snapshot |
@@ -138,6 +142,8 @@ swiftkg download-model
 Subsequent builds and queries use the cached local copy without network access.
 
 ## Configure Claude Code / Kilo Code (.mcp.json)
+
+With the `swiftkg` Claude Code plugin installed (`/plugin marketplace add Flux-Frontiers/KGRAG`, then `/plugin install swiftkg@flux-frontiers`), the server is already configured. Do not add a `.mcp.json` entry as well, or Claude Code starts the server twice. The entry below is for Kilo Code, and for Claude Code without the plugin.
 
 Both read per-repo config from `.mcp.json` in the project root:
 
@@ -217,7 +223,7 @@ Config path: `~/Library/Application Support/Claude/claude_desktop_config.json` (
 | `public_api(module_path, limit)` | **Swift-specific.** The declared `public`/`open` surface, read from access levels |
 | `list_nodes(module_path, kind)` | List nodes filtered by module path prefix and/or kind |
 | `find_node(name, kind)` | Find nodes by plain name or qualname substring |
-| `find_definition_at(path, line)` | Resolve the definition enclosing a file:line position — IDE-style "go to definition" |
+| `find_definition_at(file, line)` | Resolve the definition enclosing a file:line position — IDE-style "go to definition" |
 | `callers(node_id, rel, paths)` | Fan-in lookup, resolving cross-module `sym:` stubs with import-aware filtering for ambiguous names |
 | `explain(node_id)` | Natural-language explanation of a node: role, doc-comment, callers, callees |
 | `centrality(top, kinds, group_by)` | SIR PageRank — rank nodes or modules by structural importance; use before refactoring |
@@ -252,7 +258,7 @@ Structure-aware ranking that blends PageRank with semantic search.
 | Narrow, precise lookup | `k=4, hop=0` |
 | Standard exploration | `k=8, hop=1` (default) |
 | Broad context sweep | `k=12, hop=2` |
-| Deep dependency trace | `k=8, hop=2, rels="CALLS,IMPORTS"` |
+| Deep dependency trace | `k=8, hop=2, rels=["CALLS", "IMPORTS"]` |
 
 ### Choosing `rels`
 
@@ -316,7 +322,7 @@ If you want snapshot history in git, un-ignore `.swiftkg/snapshots/` — the pre
 
 | Error | Fix |
 |---|---|
-| `ModuleNotFoundError: No module named 'mcp'` | Install the extra: `pip install swift-kg` |
+| `ModuleNotFoundError: No module named 'mcp'` | Reinstall the tool: `uv tool install --reinstall swift-kg` |
 | `WARNING: SQLite database not found` | Run `swiftkg build --repo .` first |
 | MCP server not appearing | Use absolute paths in `.mcp.json`; restart Claude Code |
 | Empty query results | Rebuild the index: `swiftkg build --repo . --index-only` |
@@ -325,4 +331,4 @@ If you want snapshot history in git, un-ignore `.swiftkg/snapshots/` — the pre
 
 ## Full Reference
 
-See `references/installation.md` for complete CLI flags, MCP config templates, gitignore recommendations, and the troubleshooting table. See `references/CHEATSHEET.md` for a query cookbook covering all MCP tools.
+See `references/tools.md` for every MCP tool and its parameters, generated from the server. See `references/installation.md` for complete CLI flags, MCP config templates, gitignore recommendations, and the troubleshooting table. See `references/CHEATSHEET.md` for a query cookbook covering all MCP tools.

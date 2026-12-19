@@ -89,7 +89,8 @@ dependencies = [
     # replaced this repo's prune_ambiguous_resolutions().
     # 0.35.0: KGModule takes embedder=, which SwiftKG passes on; its
     # [semantic] extra caps sentence-transformers below 6.
-    "kgmodule-utils[semantic,sqlite-vec,mcp]>=0.35.0",
+    # 0.37.0: `swiftkg mcp --write-plugin`, which generates plugin/.
+    "kgmodule-utils[semantic,sqlite-vec,mcp]>=0.37.0",
     "click>=8.1.0,<9",
     "networkx>=3.0",
 ]
@@ -197,8 +198,9 @@ markers = [
 [tool.pycodekg]
 include = ["src"]
 
-# DocKG indexes the prose: docs/, skills/ and the root Markdown files.  It has
-# no `include` key -- only `exclude` -- so the corpus is whatever is left in.
+# DocKG indexes the prose: docs/, skills/, plugin/skills/ and the root Markdown
+# files.  It has no `include` key -- only `exclude` -- so the corpus is whatever
+# is left in.
 # src/ is PyCodeKG's, per [tool.pycodekg] above; tests/ is indexed by neither.
 # .pycodekg/ and .swiftkg/ hold graph artifacts, and .kgcache/ holds the
 # downloaded embedding model, whose HuggingFace model card is a Markdown file

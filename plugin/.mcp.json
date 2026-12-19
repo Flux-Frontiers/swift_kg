@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "swiftkg": {
+      "command": "${CLAUDE_PLUGIN_ROOT}/bin/swiftkg-mcp",
+      "args": [
+        "--repo",
+        "${CLAUDE_PROJECT_DIR}"
+      ]
+    }
+  }
+}

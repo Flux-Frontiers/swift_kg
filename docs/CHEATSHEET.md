@@ -57,6 +57,12 @@ swiftkg mcp --repo REPO --transport streamable-http --port 8765
 swiftkg mcp --repo REPO --manifest         # tool list as JSON, no graph needed
 ```
 
+With the Claude Code plugin, each tool is named
+`mcp__plugin_swiftkg_swiftkg__<tool>`, for example
+`mcp__plugin_swiftkg_swiftkg__query`. Every tool and its parameters are
+listed in `plugin/skills/swiftkg/references/tools.md`, which is generated
+from the server.
+
 ## Node IDs
 
 ```

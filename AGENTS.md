@@ -86,8 +86,9 @@ swiftkg analyze /path/to/swift-repo
 
 ## Skills
 
-Repo-local Claude Code skills live in `skills/` (this repo does not commit
-`.claude/`):
+The `swiftkg` and `swiftkg-thorough-analysis` skills live in
+`plugin/skills/`, with a symlink to each in `.claude/skills/`;
+`setup-swiftkg-mcp` and `sync-mcp-docs` live in `skills/`:
 
 | Skill | Purpose |
 |-------|---------|
@@ -125,7 +126,7 @@ priorities, complexity ratings and dependencies instead of dates or durations.
 - `swiftkg mcp --manifest` prints the live tool list as JSON; generate tool
   references from it rather than writing them by hand.
   `tests/test_mcp_server.py` checks that `docs/MCP.md` and
-  `skills/swiftkg/SKILL.md` name every tool in it.
+  `plugin/skills/swiftkg/SKILL.md` name every tool in it.
 
 ### Fleet parity
 
