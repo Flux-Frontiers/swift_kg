@@ -1,5 +1,20 @@
 # SwiftKG cheat sheet
 
+## Install
+
+```bash
+uv tool install swift-kg          # the global swiftkg command
+uv tool upgrade swift-kg          # after a new release
+pip install swift-kg              # library use only
+```
+
+Claude Code plugin (runs the global `swiftkg`):
+
+```
+/plugin marketplace add Flux-Frontiers/KGRAG
+/plugin install swiftkg@flux-frontiers
+```
+
 ## Build
 
 ```bash

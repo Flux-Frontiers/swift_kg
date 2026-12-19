@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-19
+
 ### Added
 
 - `swiftkg` Claude Code plugin in `plugin/`: `.claude-plugin/plugin.json`,
@@ -28,6 +30,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   symlink to each, and the `sync-mcp-docs` skill and
   `tests/test_mcp_server.py` read them from the new path. The
   `setup-swiftkg-mcp` and `sync-mcp-docs` skills stay in `skills/`.
+- `docs/CHEATSHEET.md` opens with the install and plugin commands, and the
+  skill's `references/SWIFT_GRAMMAR.md` is copied from `docs/` again; it
+  lacked the raw-type and nested-type sections.
+- The lock is refreshed to current releases, including ty 1.5.0, which
+  renames the `unresolved-import` rule to `import-not-found`;
+  `[tool.ty.rules]` uses the new name.
 
 ## [0.6.1] - 2026-12-11
 
@@ -534,7 +542,8 @@ First release. SwiftKG is the fleet's fourth language module, built on
   Deterministic AST extraction that works on any checkout — and on Linux CI —
   is worth more than resolution that works only where the target compiles.
 
-[Unreleased]: https://github.com/Flux-Frontiers/swift_kg/compare/v0.6.1...HEAD
+[Unreleased]: https://github.com/Flux-Frontiers/swift_kg/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/Flux-Frontiers/swift_kg/compare/v0.6.1...v0.7.0
 [0.6.1]: https://github.com/Flux-Frontiers/swift_kg/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/Flux-Frontiers/swift_kg/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/Flux-Frontiers/swift_kg/compare/v0.5.0...v0.5.1
