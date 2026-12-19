@@ -23,6 +23,10 @@ not exist, rather than served an empty graph.
 
 ### Claude Code / Kilo Code — `.mcp.json`
 
+In Claude Code, prefer the `swiftkg` plugin
+([Installation](INSTALLATION.md#claude-code-plugin)): it configures the
+server already, and adding this entry as well starts the server twice.
+
 ```json
 {
   "mcpServers": {
@@ -146,4 +150,4 @@ tool's docstring. Nothing lists the tools by hand, so a tool's docstring is
 its documentation; a change to a tool's signature, parameters, defaults or
 behavior updates its docstring in the same commit. `swiftkg mcp --manifest`
 prints the live tool list, and `tests/test_mcp_server.py` checks that this
-page and `skills/swiftkg/SKILL.md` name every tool in it.
+page and `plugin/skills/swiftkg/SKILL.md` name every tool in it.

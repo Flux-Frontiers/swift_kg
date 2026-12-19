@@ -58,4 +58,6 @@ cli.add_command(viz_timeline, name="viz-timeline")
 cli.add_command(install_hooks)
 cli.add_command(download_model)
 #: The standard ``mcp`` command; registering it does not import ``mcp``.
-mcp_command = add_mcp_command(cli, build_server)
+# package= is explicit: an editable install maps no import name to its
+# distribution, so kg_utils cannot find it for --write-plugin.
+mcp_command = add_mcp_command(cli, build_server, package="swift-kg")

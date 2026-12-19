@@ -104,7 +104,7 @@ and `explain`'s reasoning about zero-caller declarations all read it directly.
 ## Quick start
 
 ```bash
-pip install swift-kg
+uv tool install swift-kg    # the swiftkg command, from any directory
 
 # First-time setup (downloads model, builds graph, installs hooks, snapshots)
 swiftkg init --repo /path/to/swift-repo
@@ -121,6 +121,10 @@ swiftkg analyze /path/to/swift-repo
 swiftkg centrality --top 20
 swiftkg explain "proto:Sources/Networking/Client.swift:HTTPClienting"
 ```
+
+`swiftkg` is a tool, installed once and run from any repository; the Claude
+Code plugin runs that copy. To import SwiftKG as a library instead,
+`pip install swift-kg`.
 
 `build` wipes and rebuilds; `update` upserts without wiping. The split is
 deliberate — a rebuild is correct after renames or deletions, where an upsert
@@ -146,6 +150,19 @@ other code-graph modules: `callers`, `list_nodes`, `find_node`, `centrality`,
 list.
 
 See [`docs/MCP.md`](docs/MCP.md) for client configuration.
+
+In Claude Code, install the `swiftkg` plugin instead of editing `.mcp.json`.
+It brings the server and the SwiftKG skills, and runs the globally installed
+`swiftkg` (`uv tool install swift-kg`):
+
+```
+/plugin marketplace add Flux-Frontiers/KGRAG
+/plugin install swiftkg@flux-frontiers
+```
+
+Turn on auto-update for the `flux-frontiers` marketplace in `/plugin` to get
+each release. Details:
+[docs/INSTALLATION.md](docs/INSTALLATION.md#claude-code-plugin).
 
 ## Snapshots & git hook
 

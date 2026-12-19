@@ -164,7 +164,7 @@ def test_instructions_carry_the_workflows_bounds_and_every_tool(tmp_path):
 def test_the_tool_docs_name_every_tool(tmp_path):
     """README-level docs drift silently; the manifest is the source of truth."""
     names = [t["name"] for t in manifest(build_server(tmp_path))["tools"]]
-    for doc in ("docs/MCP.md", "skills/swiftkg/SKILL.md"):
+    for doc in ("docs/MCP.md", "plugin/skills/swiftkg/SKILL.md"):
         text = (_ROOT / doc).read_text(encoding="utf-8")
         missing = [n for n in names if not re.search(rf"(?<!\w){n}(?!\w)", text)]
         assert not missing, f"{doc} does not name {missing}"

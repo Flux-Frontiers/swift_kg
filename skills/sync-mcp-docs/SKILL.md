@@ -73,13 +73,13 @@ reads each tool's docstring. So:
 - **"MCP tools" section** — every tool must appear with correct signature and one-line description; update the tool count if stated.
 - Add missing tools; update changed signatures; remove phantom tools.
 
-### 2b. `skills/swiftkg/SKILL.md`
+### 2b. `plugin/skills/swiftkg/SKILL.md`
 
 - **Frontmatter `description:` field** — the `using the stats / ... MCP tools` slash-separated list must name every tool.
 - **"## MCP Tools" and "## CodeRank Tools" tables** — every tool appears with correct signature; add/update/remove rows in place.
 - **"### Typical session workflow"** — update numbered steps if the recommended sequence changes.
 
-### 2c. `skills/swiftkg/references/CHEATSHEET.md`
+### 2c. `plugin/skills/swiftkg/references/CHEATSHEET.md`
 
 - **"Tools at a Glance" tables** — add/remove rows to match the inventory.
 - **Per-tool sections** — a section (or shared section) must exist for every tool; use the existing compact, examples-first style.
@@ -98,7 +98,7 @@ After all edits, verify:
 1. **Tool count** — the count in each file matches the number of tools in the manifest.
 2. **Signatures** — every file uses the same parameter names and defaults as `mcp_server.py`.
 3. **No phantom tools** — no file references a tool name that no longer exists.
-4. **No missing tools** — every tool in the manifest appears in every file. `tests/test_mcp_server.py` checks this for `docs/MCP.md` and `skills/swiftkg/SKILL.md`.
+4. **No missing tools** — every tool in the manifest appears in every file. `tests/test_mcp_server.py` checks this for `docs/MCP.md` and `plugin/skills/swiftkg/SKILL.md`.
 
 If inconsistencies are found, fix them before proceeding.
 
@@ -109,8 +109,8 @@ If inconsistencies are found, fix them before proceeding.
 1. Stage all modified files:
    ```bash
    git add README.md docs/MCP.md \
-           skills/swiftkg/SKILL.md \
-           skills/swiftkg/references/CHEATSHEET.md
+           plugin/skills/swiftkg/SKILL.md \
+           plugin/skills/swiftkg/references/CHEATSHEET.md
    ```
    Add `CLAUDE.md` if it was modified.
 
@@ -123,8 +123,8 @@ If inconsistencies are found, fix them before proceeding.
    Files updated:
    - docs/MCP.md: ...
    - README.md: ...
-   - skills/swiftkg/SKILL.md: ...
-   - skills/swiftkg/references/CHEATSHEET.md: ...
+   - plugin/skills/swiftkg/SKILL.md: ...
+   - plugin/skills/swiftkg/references/CHEATSHEET.md: ...
    ```
 
 Do **not** run `git commit` — the user commits with `git commit -F commit.txt`.
@@ -139,7 +139,7 @@ After all steps, print a summary:
 ✓ Source of truth: N tools from swiftkg mcp --manifest
 ✓ docs/MCP.md               — updated (tool tables)
 ✓ README.md                 — updated (MCP tools section)
-✓ skills/swiftkg/SKILL.md  — updated (frontmatter + tool tables)
+✓ plugin/skills/swiftkg/SKILL.md  — updated (frontmatter + tool tables)
 ✓ references/CHEATSHEET.md  — updated (N tools)
 
 Files staged. Ready to commit with: git commit -F commit.txt

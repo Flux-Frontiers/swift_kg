@@ -3,8 +3,13 @@
 ## From PyPI
 
 ```bash
-pip install swift-kg
+uv tool install swift-kg          # or: pipx install swift-kg
 ```
+
+`swiftkg` is a command you run against a repository, so install it once,
+globally. The Claude Code plugin runs this copy. After a new release, upgrade
+with `uv tool upgrade swift-kg`. To import SwiftKG as a library in your own
+project, use `pip install swift-kg`.
 
 That is the whole runtime. SwiftKG needs **no Swift toolchain, no Xcode, and no
 buildable project** — `tree-sitter-swift` ships prebuilt wheels for macOS
@@ -32,6 +37,37 @@ swiftkg install-hooks --repo /path/to/repo   # pre-commit hook only
 The model is cached under `./.kgcache/models/`, overridable with the
 `KGRAG_MODEL_DIR` environment variable. Once cached, builds and queries need
 no network.
+
+## Claude Code plugin
+
+In Claude Code, the `swiftkg` plugin replaces the `.mcp.json` entry shown in
+[MCP.md](MCP.md). It starts the server for the open project and adds the
+`swiftkg` and `swiftkg-thorough-analysis` skills.
+
+1. Install the tool globally. The plugin runs it and never installs Python:
+
+   ```bash
+   uv tool install swift-kg
+   ```
+
+2. Add the fleet marketplace and install the plugin:
+
+   ```
+   /plugin marketplace add Flux-Frontiers/KGRAG
+   /plugin install swiftkg@flux-frontiers
+   ```
+
+3. In `/plugin`, turn on auto-update for the `flux-frontiers` marketplace.
+
+Under the plugin, tools are named `mcp__plugin_swiftkg_swiftkg__<tool>` and
+the skills `swiftkg:swiftkg` and `swiftkg:swiftkg-thorough-analysis`. Remove
+any `swiftkg` entry from the project's `.mcp.json`, or Claude Code starts the
+server twice. The server starts only in a folder with a built graph
+(`swiftkg build --repo .`).
+
+To regenerate the plugin's files after changing a tool, run
+`swiftkg mcp --write-plugin plugin` from the repo root;
+`tests/test_plugin.py` fails until you do.
 
 ## Artefacts
 
@@ -99,7 +135,8 @@ analyze` degrades rather than failing here: it reports every phase that does
 not need the index and names the missing step.
 
 **`tree-sitter and tree-sitter-swift are required`** — the grammar failed to
-import. Reinstall with `pip install --force-reinstall tree-sitter-swift`.
+import. Reinstall the tool with `uv tool install --reinstall swift-kg`; in a
+library install, use `pip install --force-reinstall tree-sitter-swift`.
 
 **No nodes extracted** — check what the walker is skipping. `.build`,
 `.swiftpm`, `DerivedData`, `Pods`, `Carthage`, `xcuserdata`, dot-directories
