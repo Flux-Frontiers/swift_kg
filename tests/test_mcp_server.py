@@ -292,17 +292,19 @@ def test_the_session_opens_the_graph_and_closes_it(tmp_path, monkeypatch):
     assert len(closed) == 1
 
 
-def test_a_repo_without_a_graph_is_refused_not_served_empty(tmp_path):
-    async def session():
-        async with create_connected_server_and_client_session(build_server(tmp_path)) as client:
-            await client.call_tool("stats", {})
+def test_a_repo_without_a_graph_starts_and_each_call_reports_it(tmp_path):
+    """The server starts in any folder; a missing graph is the call's error."""
 
-    with pytest.raises(BaseException) as info:  # noqa: PT011 -- an ExceptionGroup from the task group
-        anyio.run(session)
-    assert "no graph at" in repr(info.value) or any(
-        "no graph at" in str(e) for e in getattr(info.value, "exceptions", ())
-    )
-    assert not (tmp_path / ".swiftkg" / "graph.sqlite").exists()
+    async def calls():
+        async with create_connected_server_and_client_session(build_server(tmp_path)) as client:
+            listed = await client.list_tools()
+            return listed, await client.call_tool("stats", {})
+
+    listed, result = anyio.run(calls)
+    assert listed.tools
+    assert result.isError
+    assert "no graph at" in result.content[0].text
+    assert not (tmp_path / ".swiftkg").exists()
 
 
 # ---------------------------------------------------------------------------
