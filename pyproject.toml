@@ -90,7 +90,7 @@ dependencies = [
     # 0.35.0: KGModule takes embedder=, which SwiftKG passes on; its
     # [semantic] extra caps sentence-transformers below 6.
     # 0.37.0: `swiftkg mcp --write-plugin`, which generates plugin/.
-    "kgmodule-utils[semantic,sqlite-vec,mcp]>=0.37.0",
+    "kgmodule-utils[semantic,sqlite-vec,mcp]>=0.40.0",
     "click>=8.1.0,<9",
     "networkx>=3.0",
 ]

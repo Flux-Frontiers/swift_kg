@@ -62,8 +62,23 @@ In Claude Code, the `swiftkg` plugin replaces the `.mcp.json` entry shown in
 Under the plugin, tools are named `mcp__plugin_swiftkg_swiftkg__<tool>` and
 the skills `swiftkg:swiftkg` and `swiftkg:swiftkg-thorough-analysis`. Remove
 any `swiftkg` entry from the project's `.mcp.json`, or Claude Code starts the
-server twice. The server starts only in a folder with a built graph
-(`swiftkg build --repo .`).
+server twice. In a folder with no graph, the server starts and each tool
+call returns an error until you run `swiftkg build --repo .`.
+
+## Codex plugin
+
+The same plugin installs in Codex. Install the tool globally as above, then:
+
+```bash
+codex plugin marketplace add Flux-Frontiers/KGRAG
+codex plugin add swiftkg@flux-frontiers
+```
+
+Remove any `[mcp_servers.swiftkg]` entry from `.codex/config.toml`: it takes
+precedence over the plugin's server. The plugin forwards `SWIFTKG_REPO`,
+`KG_EMBED_DEVICE` and `KGRAG_MODEL_DIR` from your environment.
+
+## Regenerating the plugin
 
 To regenerate the plugin's files after changing a tool, run
 `swiftkg mcp --write-plugin plugin` from the repo root;
