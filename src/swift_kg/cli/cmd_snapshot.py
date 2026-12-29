@@ -115,7 +115,7 @@ def capture_snapshot(
     branch: str | None,
     tree_hash: str,
     subject: str = "",
-) -> None:
+) -> Path | None:
     """Capture and persist a snapshot; shared by ``snapshot save`` and ``init``.
 
     :param version: Release tag, becoming the snapshot's key; auto-detected
@@ -130,6 +130,8 @@ def capture_snapshot(
         when empty. It is not the snapshot's key.
     :param subject: What was measured, e.g. ``repo:swift-kg``. Recorded
         separately from ``version``, which names the measuring tool.
+    :return: Path to the saved file, or ``None`` when nothing changed since the
+        last snapshot and nothing was saved.
     """
     from swift_kg.kg import SwiftKG  # pylint: disable=import-outside-toplevel
     from swift_kg.snapshots import SnapshotManager  # pylint: disable=import-outside-toplevel
@@ -195,6 +197,9 @@ def capture_snapshot(
     )
 
     snapshot_file = snap_mgr.save_snapshot(snapshot_obj)
+    if snapshot_file is None:
+        click.echo("Unchanged since the last snapshot; nothing saved.")
+        return None
     coverage = snapshot_obj.metrics.get("docstring_coverage") or 0.0
     click.echo(f"OK Snapshot saved: {snapshot_file}")
     click.echo(f"  Key:     {snapshot_obj.key}")
@@ -202,6 +207,7 @@ def capture_snapshot(
     click.echo(f"  Nodes:   {snapshot_obj.metrics.get('total_nodes', 0)}")
     click.echo(f"  Edges:   {snapshot_obj.metrics.get('total_edges', 0)}")
     click.echo(f"  Coverage: {coverage:.1%}")
+    return snapshot_file
 
 
 @snapshot.command("list")

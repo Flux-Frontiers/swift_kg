@@ -67,6 +67,10 @@ class SnapshotManager(_BaseSnapshotManager):
 
     package_name = "swift-kg"
 
+    #: ``GraphStore.stats()`` counts the snapshots on disk, so saving one changes
+    #: it; left in, no two saves would ever look unchanged.
+    metrics_ignore = frozenset({"snapshot_count"})
+
     def _domain_metrics(self, stats: dict[str, Any]) -> dict[str, Any]:
         """Add Swift-shaped counts to the metrics a snapshot records.
 
