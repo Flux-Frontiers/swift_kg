@@ -9,6 +9,7 @@ from the CLI.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -189,6 +190,20 @@ class TestAnalyzeSnapshotHistory:
         assert "Snapshot history  1 snapshot(s)" in result.output
         assert "No snapshots." not in report.read_text()
 
+    def test_a_second_save_of_the_same_graph_adds_no_entry(
+        self, runner: CliRunner, tmp_repo: Path
+    ) -> None:
+        """The snapshot count is in the stats and must not read as a change."""
+        runner.invoke(cli, ["build-sqlite", "--repo", str(tmp_repo)])
+        for _ in range(2):
+            saved = runner.invoke(cli, ["snapshot", "save", "--repo", str(tmp_repo)])
+            assert saved.exit_code == 0, saved.output
+        listed = runner.invoke(
+            cli,
+            ["snapshot", "list", "--json", "--snapshots-dir", str(tmp_repo / ".swiftkg/snapshots")],
+        )
+        assert len(json.loads(listed.output)) == 1, listed.output
+
     def test_no_snapshot_dir_is_still_reported_honestly(
         self, runner: CliRunner, tmp_repo: Path, tmp_path: Path
     ) -> None:
@@ -243,3 +258,31 @@ class TestAnalyzeOutputs:
         result = runner.invoke(cli, ["analyze", "--help"])
         for flag in ("--json", "--quiet", "--report", "--include-dir"):
             assert flag in result.output
+
+
+@pytest.mark.skipif(not _HAS_TREE_SITTER, reason="tree-sitter-swift not installed")
+def test_an_unchanged_snapshot_is_reported_not_printed_as_none(
+    runner: CliRunner, tmp_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """kgmodule-utils returns ``None`` when nothing changed and nothing was saved."""
+    monkeypatch.setattr("kg_utils.snapshots.SnapshotManager.save_snapshot", lambda *_a, **_k: None)
+    runner.invoke(cli, ["build-sqlite", "--repo", str(tmp_repo)])
+
+    saved = runner.invoke(cli, ["snapshot", "save", "--repo", str(tmp_repo)])
+    assert saved.exit_code == 0, saved.output
+    assert "nothing saved" in saved.output
+    assert "None" not in saved.output and "OK Snapshot saved" not in saved.output
+
+
+def test_init_says_when_the_last_snapshot_is_current(
+    runner: CliRunner, tmp_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``init`` does not claim a snapshot it did not save."""
+    monkeypatch.setattr("kg_utils.semantic._local_model_path", lambda _model: tmp_repo)
+    monkeypatch.setattr("swift_kg.kg.SwiftKG.build", lambda *_a, **_k: "built")
+    monkeypatch.setattr("swift_kg.cli.cmd_snapshot.capture_snapshot", lambda **_k: None)
+
+    result = runner.invoke(cli, ["init", "--repo", str(tmp_repo), "--skip-hooks"])
+    assert result.exit_code == 0, result.output
+    assert "the last snapshot is current" in result.output
+    assert "snapshot captured" not in result.output
