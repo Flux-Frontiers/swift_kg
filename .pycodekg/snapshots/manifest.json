@@ -1,0 +1,84 @@
+{
+  "format": "1.0",
+  "last_update": "2026-12-30T04:50:44.295067+00:00",
+  "snapshots": [
+    {
+      "key": "0.8.0",
+      "branch": "release/0.8.0",
+      "timestamp": "2026-12-30T04:50:44.294249+00:00",
+      "version": "0.8.0",
+      "subject": "repo:swift-kg",
+      "tool": "pycode-kg",
+      "tool_version": "0.34.1",
+      "file": "0.8.0.json",
+      "metrics": {
+        "db_path": ".pycodekg/graph.sqlite",
+        "total_nodes": 4285,
+        "meaningful_nodes": 280,
+        "total_edges": 3263,
+        "node_counts": {
+          "class": 17,
+          "function": 127,
+          "method": 105,
+          "module": 31,
+          "symbol": 4005
+        },
+        "edge_counts": {
+          "ATTR_ACCESS": 1228,
+          "CALLS": 1538,
+          "CONTAINS": 249,
+          "IMPORTS": 175,
+          "INHERITS": 4,
+          "RESOLVES_TO": 69
+        },
+        "module_count": 31,
+        "class_count": 17,
+        "function_count": 127,
+        "method_count": 105,
+        "docstring_coverage": 0.818,
+        "snapshot_count": 0,
+        "module_node_counts": {
+          "src/swift_kg/__init__.py": 4,
+          "src/swift_kg/__main__.py": 1,
+          "src/swift_kg/bridge.py": 38,
+          "src/swift_kg/centrality.py": 177,
+          "src/swift_kg/cli/__init__.py": 1,
+          "src/swift_kg/cli/cmd_analyze.py": 19,
+          "src/swift_kg/cli/cmd_bridges.py": 12,
+          "src/swift_kg/cli/cmd_build.py": 59,
+          "src/swift_kg/cli/cmd_centrality.py": 71,
+          "src/swift_kg/cli/cmd_explain.py": 15,
+          "src/swift_kg/cli/cmd_framework_nodes.py": 16,
+          "src/swift_kg/cli/cmd_hooks.py": 22,
+          "src/swift_kg/cli/cmd_init.py": 67,
+          "src/swift_kg/cli/cmd_mcp.py": 6,
+          "src/swift_kg/cli/cmd_model.py": 14,
+          "src/swift_kg/cli/cmd_query.py": 36,
+          "src/swift_kg/cli/cmd_snapshot.py": 166,
+          "src/swift_kg/cli/cmd_viz.py": 10,
+          "src/swift_kg/cli/main.py": 24,
+          "src/swift_kg/cli/options.py": 5,
+          "src/swift_kg/coderank.py": 260,
+          "src/swift_kg/config.py": 22,
+          "src/swift_kg/explain.py": 115,
+          "src/swift_kg/extractor.py": 999,
+          "src/swift_kg/framework_detector.py": 36,
+          "src/swift_kg/kg.py": 94,
+          "src/swift_kg/mcp_server.py": 494,
+          "src/swift_kg/resolution.py": 27,
+          "src/swift_kg/snapshots.py": 15,
+          "src/swift_kg/swiftkg_thorough_analysis.py": 830,
+          "src/swift_kg/validation.py": 15
+        },
+        "coverage_documented": 229,
+        "coverage_total": 280,
+        "critical_issues": 4,
+        "complexity_median": 5
+      },
+      "deltas": {
+        "vs_previous": null,
+        "vs_baseline": null
+      }
+    }
+  ]
+}
