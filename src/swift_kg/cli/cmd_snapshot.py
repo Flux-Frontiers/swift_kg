@@ -18,6 +18,8 @@ from pathlib import Path
 
 import click
 
+from swift_kg.cli.options import require_graph
+
 logger = logging.getLogger(__name__)
 
 
@@ -95,6 +97,7 @@ def save_snapshot(
     Example:
         swiftkg snapshot save 0.1.0 --repo . --subject repo:swift-kg
     """
+    require_graph(Path(db) if db else Path(repo) / ".swiftkg" / "graph.sqlite")
     capture_snapshot(
         version=version,
         repo=repo,

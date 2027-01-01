@@ -22,7 +22,7 @@ from pathlib import Path
 import click
 from rich.console import Console
 
-from swift_kg.cli.options import exclude_option, include_option
+from swift_kg.cli.options import exclude_option, include_option, require_graph
 
 console = Console()
 
@@ -94,6 +94,9 @@ def _run(
         include=set(include_dir),
         exclude=set(exclude_dir),
     )
+
+    if index_only:
+        require_graph(kg.db_path)
 
     console.print(f"[bold]SwiftKG {'build' if wipe else 'update'}[/bold]")
     console.print(f"  repo    : {repo_path}")
