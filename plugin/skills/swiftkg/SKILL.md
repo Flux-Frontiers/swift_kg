@@ -323,7 +323,7 @@ If you want snapshot history in git, un-ignore `.swiftkg/snapshots/` — the pre
 | Error | Fix |
 |---|---|
 | `ModuleNotFoundError: No module named 'mcp'` | Reinstall the tool: `uv tool install --reinstall swift-kg` |
-| `WARNING: SQLite database not found` | Run `swiftkg build --repo .` first |
+| `No graph at ...` (also shown for a graph with no nodes) | Run `swiftkg build --repo .` first, or point `--repo`/`--db` at the built graph |
 | MCP server not appearing | Use absolute paths in `.mcp.json`; restart Claude Code |
 | Empty query results | Rebuild the index: `swiftkg build --repo . --index-only` |
 | Pre-commit snapshot slow / unwanted for one commit | `SWIFTKG_SKIP_SNAPSHOT=1 git commit ...` |

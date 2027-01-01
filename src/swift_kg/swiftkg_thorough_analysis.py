@@ -45,6 +45,7 @@ from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 from kg_utils.stats import flat_stats
+from kg_utils.store import graph_is_built
 from kg_utils.vector_backend import VectorStoreNotFoundError
 from rich.console import Console
 
@@ -2196,7 +2197,7 @@ def main(
     db = Path(db_path) if db_path else root / ".swiftkg" / "graph.sqlite"
     vectors = Path(vectors_path) if vectors_path else root / ".swiftkg" / "vectors.sqlite"
 
-    if not db.exists():
+    if not graph_is_built(db):
         # Reported rather than raised: a traceback here says nothing the user
         # can act on, and the fix is one command.
         Console().print(

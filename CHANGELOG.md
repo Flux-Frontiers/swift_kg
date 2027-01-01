@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Requires `kgmodule-utils>=0.41.0`, for `graph_is_built()`.
+
+### Fixed
+
+- **A folder that was never built, or a graph with no nodes, is refused.**
+  `query`, `pack`, `explain`, `analyze`, `centrality`, `bridges`,
+  `framework-nodes`, `build-index` and `snapshot save`
+  now stop with `No graph at <path>. Build it first with 'swiftkg build'.`, exit
+  with status 1 and write nothing. Before, most of them ended in a traceback on a
+  missing graph and printed an empty result for an empty one.
+  An interrupted build leaves a graph with no nodes.
+
 ## [0.8.0] - 2026-12-29
 
 ### Added
